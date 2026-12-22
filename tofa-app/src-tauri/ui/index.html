@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TOFA</title>
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/styles.css">
   <link rel="stylesheet" href="assets/css/app.css">
@@ -11,194 +12,238 @@
 <body>
 
 <script src="js/sprite.js"></script>
+<svg hidden>
+  <symbol id="icon-gear" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+  </symbol>
+</svg>
 
-<!-- Loader bar -->
-<div id="loader-bar"><div id="loader-bar-inner"></div></div>
-
-<!-- Blocking overlay (unlock, scan, import, delete, etc.) -->
-<div id="blocking-overlay" class="blocking-overlay" role="status" aria-live="polite">
+<!-- Something is taking a while -->
+<div id="busy" class="blocking-overlay" role="status">
   <div class="blocking-card">
     <div class="spinner" aria-hidden="true"></div>
-    <div id="blocking-overlay-message" class="blocking-message">Working…</div>
+    <div id="busy-message" class="blocking-message"></div>
+    <button id="btn-busy-cancel" class="btn btn-secondary" type="button" hidden>Cancel</button>
   </div>
 </div>
 
-<!-- Toast -->
-<div id="toast" class="toast" role="alert" aria-live="polite"></div>
+<div id="toast" class="toast" role="alert"></div>
 
 <!-- ====== VIEW: LOCKED ====== -->
-<div id="view-locked" class="view active">
+<main id="view-locked" class="view active">
   <div class="app-header tray-header">
-    <svg id="logo-header-locked" class="logo-svg" width="32" height="32" style="color: var(--brand)"><use href="#tofa-wink"/></svg>
+    <svg class="logo-svg" width="32" height="32" aria-hidden="true"><use href="#tofa-wink"/></svg>
     <span class="tray-header-title" style="flex:1;text-align:center;">TOFA</span>
-    <button id="btn-settings-locked" class="btn btn-ghost" style="padding:4px 8px;" title="Settings">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="3"/>
-        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-      </svg>
+    <button class="btn btn-ghost icon-btn btn-settings" type="button" title="Settings" aria-label="Settings">
+      <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#icon-gear"/></svg>
     </button>
   </div>
   <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s-4) var(--s-6);">
-    <svg id="logo-hero" class="logo-svg" width="80" height="80" style="color:var(--brand);margin-bottom:var(--s-2)"><use href="#tofa-wink"/></svg>
+    <svg class="logo-svg" width="80" height="80" style="margin-bottom:var(--s-2)" aria-hidden="true"><use href="#tofa-wink"/></svg>
     <p style="font-size:13px;color:var(--text-muted);margin-bottom:var(--s-4);">Leave your phone in your pocket</p>
     <p style="font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:0.2em;color:var(--text-muted);margin-bottom:var(--s-4);">VAULT LOCKED</p>
     <form id="form-unlock" style="width:280px;">
       <label class="input-label" for="input-passphrase">Passphrase</label>
-      <input id="input-passphrase" class="input" type="password" autocomplete="current-password" autofocus style="margin-bottom:var(--s-3);">
-      <div id="confirm-wrap" style="display:none;margin-bottom:var(--s-3);">
+      <input id="input-passphrase" class="input" type="password" autocomplete="current-password" style="margin-bottom:var(--s-3);" data-focus>
+      <div id="confirm-wrap" style="margin-bottom:var(--s-3);" hidden>
         <label class="input-label" for="input-passphrase-confirm">Confirm passphrase</label>
         <input id="input-passphrase-confirm" class="input" type="password" autocomplete="new-password">
         <p style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-top:var(--s-1);">Remember it — it cannot be recovered.</p>
       </div>
-      <p id="unlock-error" style="font-family:var(--font-mono);font-size:11px;color:var(--danger);margin-bottom:var(--s-2);visibility:hidden;min-height:1.4em;" role="alert"></p>
-      <button type="submit" class="btn btn-primary" style="width:100%;" id="btn-unlock-submit">Unlock</button>
+      <p id="unlock-error" class="form-error" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-wide" id="btn-unlock-submit">Unlock</button>
     </form>
   </div>
-</div>
+</main>
 
 <!-- ====== VIEW: LIST ====== -->
-<div id="view-list" class="view">
+<main id="view-list" class="view">
   <div class="app-header tray-header">
-    <svg id="logo-header-list" class="logo-svg" width="32" height="32" style="color: var(--brand)"><use href="#tofa-wink"/></svg>
+    <svg class="logo-svg" width="32" height="32" aria-hidden="true"><use href="#tofa-open"/></svg>
     <span class="tray-header-title">TOFA</span>
-    <button id="btn-settings" class="btn btn-ghost" style="margin-left:auto;padding:4px 8px;" title="Settings">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="3"/>
-        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-      </svg>
+    <button class="btn btn-ghost icon-btn btn-settings" type="button" style="margin-left:auto;" title="Settings" aria-label="Settings">
+      <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#icon-gear"/></svg>
     </button>
   </div>
   <div style="padding:var(--s-2) var(--s-3) 0;">
-    <input id="search-input" class="input" placeholder="Search accounts… ⌘K" style="font-size:12px;padding:7px 12px;">
+    <input id="search-input" class="input" type="search" placeholder="Search accounts… ⌘K" aria-label="Search accounts" style="font-size:12px;padding:7px 12px;" data-focus>
   </div>
-  <div class="otp-progress" style="margin:var(--s-2) var(--s-3) 0;">
-    <div class="otp-progress-bar" id="global-progress-bar"></div>
+  <div id="global-progress" class="otp-progress" style="margin:var(--s-2) var(--s-3) 0;">
+    <div class="otp-progress-bar"></div>
   </div>
   <div class="account-list" id="account-list"></div>
   <div class="tray-footer">
-    <button id="btn-add" class="btn btn-ghost tray-footer-btn" title="Add account (⌘N)">
-      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+    <button id="btn-add" class="btn btn-ghost tray-footer-btn" type="button" title="Add account (⌘N)" aria-label="Add account">
+      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
       </svg>
     </button>
-    <button id="btn-export-qr" class="btn btn-ghost tray-footer-btn" title="Export as QR code">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <button id="btn-export" class="btn btn-ghost tray-footer-btn" type="button" title="Export as QR code" aria-label="Export as QR code">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
         <rect x="5" y="5" width="3" height="3" fill="currentColor" stroke="none"/><rect x="16" y="5" width="3" height="3" fill="currentColor" stroke="none"/><rect x="5" y="16" width="3" height="3" fill="currentColor" stroke="none"/>
         <path d="M14 14h3v3h-3zM17 17h3v3h-3zM14 17h3"/>
       </svg>
     </button>
-    <button id="btn-lock" class="btn btn-ghost tray-footer-btn" title="Lock vault">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <button id="btn-lock" class="btn btn-ghost tray-footer-btn" type="button" title="Lock vault" aria-label="Lock vault">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>
       </svg>
     </button>
   </div>
-
-  <!-- Export QR selection overlay -->
-  <div id="export-qr-overlay" style="display:none;position:absolute;inset:0;background:var(--bg);z-index:10;flex-direction:column;">
-    <div class="app-header tray-header">
-      <button id="btn-export-qr-back" class="btn btn-ghost" style="padding:4px 8px;">←</button>
-      <span class="tray-header-title">Export QR</span>
-    </div>
-    <div style="padding:var(--s-3);font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">Select accounts to include</div>
-    <div id="export-qr-list" style="flex:1;overflow-y:auto;padding:0 var(--s-3);display:flex;flex-direction:column;gap:var(--s-2);"></div>
-    <div style="padding:var(--s-3);display:flex;flex-direction:column;gap:var(--s-2);">
-      <button id="btn-export-qr-generate" class="btn btn-primary">Single QR (compatible)</button>
-      <button id="btn-export-qr-generate-multi" class="btn btn-ghost" title="One QR per account; preserves period/algorithm/digits exactly">List of QRs (full fidelity)</button>
-      <button id="btn-export-uri-list" class="btn btn-ghost" title="Save selected entries as a plain-text otpauth:// list (one per line). Round-trips through tofa import.">Save URI list (.txt)</button>
-    </div>
-  </div>
-</div>
+</main>
 
 <!-- ====== VIEW: DETAIL ====== -->
-<div id="view-detail" class="view">
+<main id="view-detail" class="view">
   <div class="app-header tray-header">
-    <button id="btn-detail-back" class="btn btn-ghost" style="padding:4px 8px;">←</button>
-    <span id="detail-title" class="tray-header-title"></span>
+    <button class="btn btn-ghost icon-btn btn-back" type="button" aria-label="Back">←</button>
+    <h1 id="detail-title" class="tray-header-title"></h1>
   </div>
   <div style="flex:1;overflow-y:auto;padding:var(--s-4);display:flex;flex-direction:column;align-items:center;">
-    <div id="detail-icon" class="account-icon" style="width:52px;height:52px;font-size:22px;margin-bottom:var(--s-3);"></div>
-    <div class="detail-code" id="detail-code"></div>
-    <div style="text-align:right;width:100%;font-family:var(--font-mono);font-size:10px;color:var(--text-muted);padding:var(--s-1) 0;" id="detail-seconds"></div>
+    <div id="detail-icon" class="account-icon-detail"></div>
+    <div class="detail-code code"></div>
+    <div class="detail-timer timer"></div>
     <div class="otp-progress" style="width:100%;margin-bottom:var(--s-4);">
-      <div class="otp-progress-bar" id="detail-progress-bar"></div>
+      <div class="otp-progress-bar"></div>
     </div>
     <div class="detail-actions">
-      <button id="btn-detail-copy" class="btn btn-primary">Copy</button>
-      <button id="btn-detail-copy-uri" class="btn btn-secondary" title="Copy this entry's otpauth:// URI for use in another authenticator">URI</button>
-      <button id="btn-detail-qr"   class="btn btn-secondary">QR</button>
+      <button id="btn-detail-copy" class="btn btn-primary" type="button" data-focus>Copy</button>
+      <button id="btn-detail-copy-uri" class="btn btn-secondary" type="button" title="Copy this entry's otpauth:// URI for use in another authenticator">URI</button>
+      <button id="btn-detail-qr" class="btn btn-secondary" type="button">QR</button>
     </div>
-
-    <!-- Metadata table -->
     <table id="detail-meta" style="width:100%;border-collapse:collapse;font-size:12px;">
       <tbody id="detail-meta-body"></tbody>
     </table>
-
-    <!-- Destructive action lives apart from the primary cluster so it
-         can't be hit by accident. Confirmation is also handled below. -->
-    <button id="btn-detail-del" class="btn btn-ghost detail-danger">Delete account</button>
+    <button id="btn-detail-delete" class="btn btn-ghost detail-danger" type="button">Delete account</button>
   </div>
+</main>
 
-  <!-- Reveal secret overlay -->
-  <div id="reveal-overlay" style="display:none;position:absolute;inset:0;background:var(--bg);z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;padding:var(--s-5);">
-    <p style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin-bottom:var(--s-4);text-align:center;">Enter your passphrase to reveal the secret</p>
-    <input id="reveal-passphrase" class="input" type="password" placeholder="Passphrase" style="margin-bottom:var(--s-3);width:100%;">
-    <div style="display:flex;gap:var(--s-2);width:100%;">
-      <button id="btn-reveal-cancel" class="btn btn-secondary" style="flex:1;">Cancel</button>
-      <button id="btn-reveal-confirm" class="btn btn-primary" style="flex:1;">Reveal</button>
+<dialog id="dialog-reveal" class="dialog" aria-labelledby="reveal-title">
+  <form id="form-reveal">
+    <p id="reveal-title" class="dialog-text">Enter your passphrase to reveal the secret</p>
+    <input id="reveal-passphrase" class="input" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase">
+    <p id="reveal-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn btn-secondary btn-close" type="button">Cancel</button>
+      <button class="btn btn-primary" type="submit">Reveal</button>
     </div>
-    <p id="reveal-error" style="font-family:var(--font-mono);font-size:11px;color:var(--danger);margin-top:var(--s-2);display:none;"></p>
-  </div>
-</div>
+  </form>
+</dialog>
 
+<dialog id="dialog-delete" class="dialog" aria-labelledby="delete-title">
+  <p id="delete-title" class="dialog-text">Delete <strong id="delete-name"></strong>?</p>
+  <p class="dialog-hint">Its secret is gone for good. Make sure you can still sign in there without it.</p>
+  <div class="dialog-actions">
+    <button class="btn btn-secondary btn-close" type="button">Cancel</button>
+    <button id="btn-delete-confirm" class="btn btn-danger" type="button">Delete</button>
+  </div>
+</dialog>
 
 <!-- ====== VIEW: ADD ====== -->
-<div id="view-add" class="view">
+<main id="view-add" class="view">
   <div class="app-header tray-header">
-    <button id="btn-add-back" class="btn btn-ghost" style="padding:4px 8px;">←</button>
-    <span class="tray-header-title">Add account</span>
+    <button class="btn btn-ghost icon-btn btn-back" type="button" aria-label="Back">←</button>
+    <h1 class="tray-header-title">Add account</h1>
   </div>
-  <div id="view-add-content" style="flex:1;padding:var(--s-4);overflow-y:auto;">
+  <div style="flex:1;padding:var(--s-4);overflow-y:auto;">
     <div style="display:flex;flex-direction:column;gap:var(--s-2);margin-bottom:var(--s-4);">
-      <button id="btn-open-file" class="btn btn-secondary" style="width:100%;display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);font-size:13px;">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        Open File (QR image, JSON, CSV…)
+      <button id="btn-open-file" class="btn btn-secondary btn-source" type="button" data-focus>
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Open files (QR, JSON, CSV…)
       </button>
-      <button id="btn-scan-screen" class="btn btn-secondary" disabled style="width:100%;display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);font-size:13px;opacity:0.45;cursor:not-allowed;">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      <button id="btn-scan-screen" class="btn btn-secondary btn-source" type="button" disabled>
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
         Scan screen <span style="font-size:10px;margin-left:auto;font-family:var(--font-mono);letter-spacing:0.05em;">coming soon</span>
       </button>
-      <button id="btn-scan-camera" class="btn btn-secondary" style="width:100%;display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);font-size:13px;">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      <button id="btn-scan-camera" class="btn btn-secondary btn-source" type="button">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
         Camera
       </button>
     </div>
-    <p style="font-family:var(--font-mono);font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);margin-bottom:var(--s-2);">Or paste URI</p>
-    <input id="input-uri" class="input" placeholder="otpauth://totp/…" style="margin-bottom:var(--s-3);font-size:12px;">
-    <button id="btn-add-submit" class="btn btn-primary" style="width:100%;">Add account</button>
-    <p id="add-error" style="font-family:var(--font-mono);font-size:11px;color:var(--danger);margin-top:var(--s-2);display:none;" role="alert"></p>
+    <form id="form-add">
+      <label class="input-label" for="input-uri">Or paste URIs, one per line</label>
+      <textarea id="input-uri" class="input" rows="3" placeholder="otpauth://totp/…" spellcheck="false" style="margin-bottom:var(--s-3);font-size:12px;resize:none;"></textarea>
+      <button class="btn btn-primary btn-wide" type="submit">Add</button>
+      <p id="add-error" class="form-error" role="alert"></p>
+    </form>
   </div>
-</div>
+</main>
 
-<!-- QR overlay — root level so it appears over any view -->
-<div id="qr-overlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:100;flex-direction:column;align-items:center;justify-content:center;padding:var(--s-5);">
-  <p id="qr-overlay-title" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin-bottom:var(--s-4);text-align:center;"></p>
-  <img id="qr-overlay-img" src="" alt="QR code" style="width:200px;height:200px;image-rendering:pixelated;border-radius:var(--r-md);margin-bottom:var(--s-2);">
-  <div id="qr-overlay-pager" style="display:none;align-items:center;gap:var(--s-3);margin-bottom:var(--s-4);">
-    <button id="btn-qr-prev" class="btn btn-ghost" style="padding:4px 10px;" title="Previous">←</button>
-    <span id="qr-overlay-counter" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);min-width:60px;text-align:center;"></span>
-    <button id="btn-qr-next" class="btn btn-ghost" style="padding:4px 10px;" title="Next">→</button>
+<!-- ====== VIEW: EXPORT ====== -->
+<main id="view-export" class="view">
+  <div class="app-header tray-header">
+    <button class="btn btn-ghost icon-btn btn-back" type="button" aria-label="Back">←</button>
+    <h1 class="tray-header-title">Export QR</h1>
   </div>
-  <div style="display:flex;gap:var(--s-2);width:100%;">
-    <button id="btn-qr-save" class="btn btn-primary" style="flex:1;">Save PNG</button>
-    <button id="btn-qr-save-all" class="btn btn-primary" style="flex:1;display:none;">Save all</button>
-    <button id="btn-qr-close" class="btn btn-secondary" style="flex:1;">Close</button>
+  <p style="padding:var(--s-3);font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">Select accounts to include</p>
+  <div id="export-list" style="flex:1;overflow-y:auto;padding:0 var(--s-3);display:flex;flex-direction:column;gap:var(--s-2);"></div>
+  <div style="padding:var(--s-3);display:flex;flex-direction:column;gap:var(--s-2);">
+    <button id="btn-export-one" class="btn btn-primary" type="button" data-focus>Single QR (compatible)</button>
+    <button id="btn-export-each" class="btn btn-ghost" type="button" title="One QR per account; preserves period/algorithm/digits exactly">List of QRs (full fidelity)</button>
+    <button id="btn-export-uris" class="btn btn-ghost" type="button" title="Save selected entries as a plain-text otpauth:// list (one per line), which tofa import reads back.">Save URI list (.txt)</button>
   </div>
-</div>
+</main>
 
-<script src="js/otp.js"></script>
-<script src="js/issuer-icons.js"></script>
-<script src="js/app.js"></script>
+<!-- ====== VIEW: QR ====== -->
+<main id="view-qr" class="view">
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s-5);">
+    <h1 id="qr-title" style="font-family:var(--font-mono);font-size:11px;font-weight:400;color:var(--text-muted);margin-bottom:var(--s-4);text-align:center;"></h1>
+    <img id="qr-image" alt="QR code" style="width:200px;height:200px;image-rendering:pixelated;border-radius:var(--r-md);margin-bottom:var(--s-2);">
+    <div id="qr-pager" style="display:flex;align-items:center;gap:var(--s-3);margin-bottom:var(--s-4);">
+      <button id="btn-qr-previous" class="btn btn-ghost icon-btn" type="button" title="Previous" aria-label="Previous">←</button>
+      <span id="qr-counter" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);min-width:60px;text-align:center;"></span>
+      <button id="btn-qr-next" class="btn btn-ghost icon-btn" type="button" title="Next" aria-label="Next">→</button>
+    </div>
+    <div class="dialog-actions" style="width:100%;">
+      <button id="btn-qr-save" class="btn btn-primary" type="button">Save PNG</button>
+      <button class="btn btn-secondary btn-back" type="button" data-focus>Close</button>
+    </div>
+  </div>
+</main>
+
+<!-- ====== VIEW: SETTINGS ====== -->
+<main id="view-settings" class="view">
+  <div class="app-header tray-header">
+    <button class="btn btn-ghost icon-btn btn-back" type="button" aria-label="Back">←</button>
+    <h1 class="tray-header-title">Settings</h1>
+  </div>
+  <form id="form-settings" style="flex:1;padding:var(--s-4);overflow-y:auto;">
+    <div class="settings-section">
+      <label class="settings-section-label" for="settings-vault-path">Vault path</label>
+      <div class="settings-row">
+        <input id="settings-vault-path" name="vault_path" class="input settings-path-input" placeholder="~/path/to/vault.enc" spellcheck="false" data-focus>
+        <button id="btn-browse-vault" class="btn btn-secondary settings-browse-btn" type="button">Browse…</button>
+      </div>
+    </div>
+    <fieldset class="settings-section">
+      <legend class="settings-section-label">Appearance</legend>
+      <div class="settings-segmented">
+        <label class="settings-seg-btn"><input type="radio" name="theme" value="light"><span><svg class="seg-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sun"/></svg>Light</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="theme" value="dark"><span><svg class="seg-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-moon"/></svg>Dark</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="theme" value="system"><span><svg class="seg-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-monitor"/></svg>Auto</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="settings-section">
+      <legend class="settings-section-label">Auto-lock when unused for</legend>
+      <div class="settings-segmented settings-segmented-grid">
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="60"><span>1m</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="300"><span>5m</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="600"><span>10m</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="3600"><span>1h</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="86400"><span>24h</span></label>
+        <label class="settings-seg-btn"><input type="radio" name="lock_after" value="never"><span>Never</span></label>
+      </div>
+      <p class="settings-hint">With “Never”, your passphrase stays in memory until you lock or quit.</p>
+    </fieldset>
+    <div class="settings-section">
+      <label class="settings-check"><input type="checkbox" name="check_for_updates"> Look for updates every day, on GitHub</label>
+    </div>
+    <button class="btn btn-primary btn-wide" type="submit">Save</button>
+    <p id="settings-error" class="form-error" role="alert"></p>
+  </form>
+</main>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

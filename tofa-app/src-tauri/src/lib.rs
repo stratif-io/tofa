@@ -1,28 +1,22 @@
 mod about_window;
 mod commands;
+mod qr_archive;
+mod settings;
 mod state;
 
+use settings::Settings;
 use state::AppState;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{
     menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
 };
 
-/// If true, the popover does NOT auto-hide on focus loss. JS toggles this
-/// around operations that legitimately steal focus (file pickers, camera
-/// scan, screen capture) so the user doesn't see the popover vanish
-/// mid-action.
-static POPOVER_PINNED: AtomicBool = AtomicBool::new(false);
-
-/// Toggle whether the popover stays open during focus-stealing operations.
-/// Called from JS via `invoke('set_popover_pinned', { pinned: true|false })`.
-#[tauri::command]
-fn set_popover_pinned(pinned: bool) {
-    POPOVER_PINNED.store(pinned, Ordering::Relaxed);
-}
+/// How often to look whether the vault was left alone for long enough.
+const IDLE_CHECK: Duration = Duration::from_secs(5);
 
 /// Position the popover flush below the tray icon on whichever screen was
 /// clicked. Uses NSScreen and NSEvent directly to avoid Tauri's broken
@@ -100,20 +94,12 @@ fn position_popover_under_tray(window: &WebviewWindow) {
 fn position_popover_under_tray(_window: &WebviewWindow) {}
 
 /// Show the popover under the tray on the right monitor, then focus it.
-/// If the passphrase cache TTL elapsed while the popover was hidden,
-/// emit `session-locked` *before* showing the window so the JS handler
-/// has the event in flight before the first paint — avoids a flash of
-/// stale unlocked codes.
+/// A vault whose time has run out locks *before* the window shows, so that the
+/// page never paints codes it should have forgotten.
 fn show_popover_under_tray(win: &WebviewWindow) {
     let app = win.app_handle();
-    if let Some(state) = app.try_state::<Mutex<AppState>>() {
-        if let Ok(mut s) = state.lock() {
-            if s.cache.is_expired() {
-                s.cache.lock();
-                let _ = app.emit("session-locked", ());
-            }
-        }
-    }
+    commands::lock_if_idle(app);
+    commands::touch(app);
 
     position_popover_under_tray(win);
     let _ = win.show();
@@ -153,45 +139,55 @@ fn build_tray_menu(
     Menu::with_items(app, &items)
 }
 
+/// Tell the tray about a new version, unless the user does not want to know.
+async fn look_for_updates(app: &tauri::AppHandle) {
+    let settings = commands::get_settings(app.clone());
+    if !settings.is_ok_and(|settings| settings.check_for_updates) {
+        return;
+    }
+    if let Ok(Some(version)) = commands::check_for_updates(app.clone()).await {
+        let version = serde_json::json!({ "version": version });
+        let _ = app.emit("update-available", version);
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(Mutex::new(AppState::new()))
+        .manage(Mutex::new(AppState::new(Settings::load())))
         .manage(crate::commands::PendingDownload::default())
         .invoke_handler(tauri::generate_handler![
-            set_popover_pinned,
-            commands::get_versions,
+            commands::add_from_text,
+            commands::cancel_scan,
             commands::check_for_updates,
-            commands::download_and_install,
-            commands::take_pending_download,
-            commands::vault_exists,
-            commands::create_vault,
-            commands::unlock,
-            commands::get_entries,
             commands::copy_code,
             commands::copy_uri,
-            commands::get_masked_uri,
-            commands::get_full_uri,
-            commands::get_settings,
-            commands::save_settings,
-            commands::get_secret,
-            commands::lock,
-            commands::scan_screen,
-            commands::scan_camera,
-            commands::scan_image_bytes,
-            commands::add_from_uri,
+            commands::create_vault,
             commands::delete_entry,
-            commands::pick_vault_folder,
-            commands::pick_and_import_file,
-            commands::import_file,
+            commands::download_and_install,
             commands::generate_entry_qr,
-            commands::generate_selection_qr,
             commands::generate_otpauth_list,
+            commands::generate_selection_qr,
+            commands::get_entries,
+            commands::get_masked_uri,
+            commands::get_settings,
+            commands::get_versions,
+            commands::lock,
+            commands::pick_and_import_files,
+            commands::pick_vault_folder,
+            commands::reveal,
             commands::save_qr_png,
             commands::save_qr_zip,
+            commands::save_settings,
             commands::save_uri_list,
+            commands::scan_camera,
+            commands::scan_screen,
+            commands::stay_unlocked,
+            commands::take_pending_download,
+            commands::unlock,
+            commands::vault_exists,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -260,7 +256,6 @@ pub fn run() {
                 .on_menu_event(move |app, event| {
                     let action = match event.id.as_ref() {
                         "update-available" => {
-                            use std::sync::atomic::Ordering;
                             let pending = app.state::<crate::commands::PendingDownload>();
                             pending.0.store(true, Ordering::Relaxed);
                             crate::about_window::show_or_focus(app);
@@ -274,7 +269,10 @@ pub fn run() {
                         "scan-screen" => "scan-screen",
                         "scan-camera" => "scan-camera",
                         "settings" => "settings",
-                        "lock" => "lock",
+                        "lock" => {
+                            commands::lock_vault(app, None);
+                            return;
+                        }
                         "quit" => {
                             app.exit(0);
                             return;
@@ -389,31 +387,21 @@ pub fn run() {
                 }
             });
 
-            // Background update check: once on launch, then every 24 hours.
-            let bg_handle = app.handle().clone();
+            let idle_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                use std::time::Duration;
-                use tauri_plugin_updater::UpdaterExt;
-
-                async fn run_once(app: &tauri::AppHandle) {
-                    let updater = match app.updater() {
-                        Ok(u) => u,
-                        Err(_) => return,
-                    };
-                    if let Ok(Some(update)) = updater.check().await {
-                        let _ = app.emit(
-                            "update-available",
-                            serde_json::json!({ "version": update.version }),
-                        );
-                    }
-                }
-
-                run_once(&bg_handle).await;
-                let mut ticker = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
-                ticker.tick().await; // first tick fires immediately; we already ran above
                 loop {
-                    ticker.tick().await;
-                    run_once(&bg_handle).await;
+                    tokio::time::sleep(IDLE_CHECK).await;
+                    commands::lock_if_idle(&idle_handle);
+                }
+            });
+
+            // Look for updates on launch, then every 24 hours.
+            let updates_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
+                loop {
+                    ticker.tick().await; // The first one is immediate.
+                    look_for_updates(&updates_handle).await;
                 }
             });
 
@@ -421,7 +409,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(false) = event {
-                if window.label() == "popover" && !POPOVER_PINNED.load(Ordering::Relaxed) {
+                if window.label() == "popover" && !commands::popover_is_pinned() {
                     let _ = window.hide();
                 }
             }

@@ -1,4 +1,4 @@
-/* Locally vendored Google Fonts. See AUDIT.md FINDING 2.
+/* Google Fonts, kept here so that the app loads nothing from outside.
  *
  * Each woff2 is the variable-font master Google serves; one file covers
  * every weight in its family. Two subsets per family: latin + latin-ext.

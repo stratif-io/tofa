@@ -1,1300 +1,634 @@
-use crate::state::{default_vault_path, settings_path, AppState};
-use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
-use tauri::{Emitter, Manager, State};
-use zeroize::Zeroizing;
+//! What the pages can ask for.
 
+use crate::qr_archive::{build_qr_zip, QrZipItem};
+use crate::settings::Settings;
+use crate::state::AppState;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use tofa_core::camera::{CameraServer, PATIENCE};
+use tofa_core::import::{parse_files, parse_text};
+use tofa_core::qr::{self, OtpMeta};
+use tofa_core::screen::Capture;
+use tofa_core::totp::{format_code, generate_code_at, generate_code_now, seconds_remaining};
+use tofa_core::{Import, ImportReport, OpenVault, StoreError, VaultEntry};
+
+type Answer<T> = Result<T, String>;
+
+const LOCKED: &str = "The vault is locked.";
+const WRONG_PASSPHRASE: &str = "Wrong passphrase.";
+
+// ----- the vault, open or not -----
+
+fn state<'a>(app: &'a State<'_, Mutex<AppState>>) -> Answer<MutexGuard<'a, AppState>> {
+    app.lock().map_err(|e| e.to_string())
+}
+
+/// Somebody is using the app, so the vault stays open for a while longer.
+pub fn touch(app: &AppHandle) {
+    if let Ok(mut state) = state(&app.state()) {
+        state.touch(SystemTime::now());
+    }
+}
+
+/// Forget the vault, and tell the page and the tray, with the reason when the
+/// user did not ask for it.
+pub fn lock_vault(app: &AppHandle, reason: Option<&str>) {
+    let locked = state(&app.state()).is_ok_and(|mut state| state.lock());
+    if locked {
+        let _ = app.emit("session-locked", reason);
+    }
+}
+
+pub fn lock_if_idle(app: &AppHandle) {
+    let locked = state(&app.state()).is_ok_and(|mut state| state.lock_if_idle(SystemTime::now()));
+    if locked {
+        let _ = app.emit("session-locked", None::<&str>);
+    }
+}
+
+/// A copy of the open vault, so that slow work holds up nobody else, and ends
+/// even if the app locks in the meantime.
+fn open_vault(app: &AppHandle) -> Answer<OpenVault> {
+    let shared = app.state();
+    let mut state = state(&shared)?;
+    state.touch(SystemTime::now());
+    state.vault().cloned().ok_or_else(|| LOCKED.to_string())
+}
+
+/// Work that takes a while, such as deriving a key, must not freeze the window.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Answer<T> + Send + 'static,
+) -> Answer<T> {
+    let done = tauri::async_runtime::spawn_blocking(work).await;
+    done.map_err(|e| e.to_string())?
+}
+
+fn explain(error: &StoreError) -> String {
+    if error.is_wrong_passphrase() {
+        WRONG_PASSPHRASE.to_string()
+    } else {
+        format!("Error: {error}.")
+    }
+}
+
+async fn open_with(
+    app: AppHandle,
+    passphrase: String,
+    open: fn(PathBuf, zeroize::Zeroizing<String>) -> Result<OpenVault, StoreError>,
+) -> Answer<Vec<OtpEntry>> {
+    blocking(move || {
+        let path = state(&app.state())?.settings.vault_file();
+        let vault = open(path, passphrase.into()).map_err(|e| explain(&e))?;
+        let entries = listed(&vault);
+        state(&app.state())?.unlock(vault, SystemTime::now());
+        let _ = app.emit("session-unlocked", ());
+        Ok(entries)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn vault_exists(app: AppHandle) -> bool {
+    state(&app.state()).is_ok_and(|state| state.settings.vault_file().exists())
+}
+
+#[tauri::command]
+pub async fn create_vault(passphrase: String, app: AppHandle) -> Answer<Vec<OtpEntry>> {
+    open_with(app, passphrase, OpenVault::create).await
+}
+
+#[tauri::command]
+pub async fn unlock(passphrase: String, app: AppHandle) -> Answer<Vec<OtpEntry>> {
+    open_with(app, passphrase, OpenVault::open).await
+}
+
+#[tauri::command]
+pub fn lock(app: AppHandle) {
+    lock_vault(&app, None);
+}
+
+/// The page saw a key, a click or a scroll.
+#[tauri::command]
+pub fn stay_unlocked(app: AppHandle) {
+    touch(&app);
+}
+
+// ----- the accounts -----
+
+/// An account and its current code, without its secret.
 #[derive(Serialize)]
 pub struct OtpEntry {
-    pub id: String,
-    pub name: String,
-    pub issuer: String,
-    pub account: String,
-    pub code: String,
-    pub seconds_left: u64,
-    pub period: u32,
-    pub digits: u32,
-    pub algorithm: String,
-    pub created_at: String,
+    id: String,
+    name: String,
+    issuer: String,
+    account: String,
+    code: String,
+    /// When the code stops being right, in Unix seconds.
+    valid_until: u64,
+    period: u32,
+    digits: u8,
+    algorithm: String,
+    created_at: String,
 }
 
-#[derive(Serialize, Deserialize)]
-pub struct Settings {
-    pub vault_path: String,
-    #[serde(default = "default_theme")]
-    pub theme: String, // "system" | "dark" | "light"
-    /// Seconds the unlocked passphrase stays cached in memory. `None`
-    /// means "never auto-lock". Missing in legacy JSON files → falls back
-    /// to 10 min via the serde default below.
-    #[serde(default = "default_lock_after_seconds")]
-    pub lock_after_seconds: Option<u64>,
-}
-
-fn default_theme() -> String {
-    "system".to_string()
-}
-
-fn default_lock_after_seconds() -> Option<u64> {
-    Some(crate::state::DEFAULT_LOCK_AFTER_SECONDS)
-}
-
-/// Take the passphrase + vault path out of the unlocked cache.
-///
-/// If the cache is locked (either explicitly or because the cache's TTL
-/// elapsed in `state.rs` since the last access), emit `session-locked` so the UI
-/// can return to the lock screen — the silent TTL path is otherwise
-/// invisible to the frontend and surfaces only as a cryptic "locked"
-/// error at the next command invocation.
-fn take_unlocked(
-    state: &Mutex<AppState>,
-    app: &tauri::AppHandle,
-) -> Result<(std::path::PathBuf, Zeroizing<String>), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    match s.cache.with_passphrase(|p| Zeroizing::new(p.to_string())) {
-        Some(p) => Ok((s.vault_path.clone(), p)),
-        None => {
-            let _ = app.emit("session-locked", ());
-            Err("locked".to_string())
+impl OtpEntry {
+    fn new(entry: &VaultEntry, now: u64) -> Self {
+        let code = generate_code_at(entry, now);
+        let (issuer, account) = OtpMeta::split_name(&entry.name);
+        Self {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            issuer,
+            account,
+            code: code.map_or_else(|_| "------".to_string(), |code| format_code(&code)),
+            valid_until: now + seconds_remaining(entry, now),
+            period: entry.period,
+            digits: entry.digits,
+            algorithm: entry.algorithm.clone(),
+            created_at: entry.created_at.clone(),
         }
     }
 }
 
-#[tauri::command]
-pub fn vault_exists(state: State<Mutex<AppState>>) -> bool {
-    state.lock().map(|s| s.vault_path.exists()).unwrap_or(false)
+fn listed(vault: &OpenVault) -> Vec<OtpEntry> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default().as_secs();
+    let entries = vault.entries().iter();
+    entries.map(|entry| OtpEntry::new(entry, now)).collect()
 }
 
+fn find<'a>(vault: &'a OpenVault, id: &str) -> Answer<&'a VaultEntry> {
+    let entry = vault.entry(id);
+    entry.ok_or_else(|| "This account is not in the vault any more.".to_string())
+}
+
+/// The accounts in the vault, as another tofa may have changed them. The page
+/// asks each time a code runs out, so this does not count as using the app.
 #[tauri::command]
-pub async fn create_vault(
-    passphrase: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<OtpEntry>, String> {
-    let vault_path = {
-        let s = state.lock().map_err(|e| e.to_string())?;
-        s.vault_path.clone()
-    };
-    if vault_path.exists() {
-        return Err("Vault already exists.".to_string());
-    }
-    tokio::task::spawn_blocking({
-        let vault_path = vault_path.clone();
-        let passphrase = passphrase.clone();
-        move || {
-            tofa_core::store::Vault::new()
-                .save(&vault_path, &passphrase)
-                .map_err(|e| e.to_string())
+pub async fn get_entries(app: AppHandle) -> Answer<Vec<OtpEntry>> {
+    blocking(move || {
+        let shared = app.state();
+        let mut state = state(&shared)?;
+        let vault = state.vault().ok_or(LOCKED)?;
+        match vault.refresh() {
+            Ok(_) => Ok(listed(vault)),
+            Err(error) if error.is_wrong_passphrase() => {
+                drop(state);
+                lock_vault(&app, Some("The passphrase was changed elsewhere."));
+                Err(LOCKED.to_string())
+            }
+            Err(error) => Err(format!("The vault changed and cannot be read: {error}.")),
         }
     })
     .await
-    .map_err(|e| e.to_string())??;
-
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    let vault = tofa_core::store::Vault::load(&s.vault_path, &passphrase)
-        .map_err(|_| "Failed to open new vault.".to_string())?;
-    s.cache.unlock(passphrase);
-    let _ = app.emit("session-unlocked", ());
-    entries_from_vault(&vault)
 }
 
 #[tauri::command]
-pub fn unlock(
-    passphrase: String,
-    state: State<Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<OtpEntry>, String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    if !s.vault_path.exists() {
-        return Err(format!(
-            "Vault not found at {}. Open Settings to set the correct path.",
-            s.vault_path.display()
-        ));
-    }
-    let vault = tofa_core::store::Vault::load(&s.vault_path, &passphrase)
-        .map_err(|_| "Wrong passphrase.".to_string())?;
-    s.cache.unlock(passphrase);
-    let _ = app.emit("session-unlocked", ());
-    entries_from_vault(&vault)
-}
-
-#[tauri::command]
-pub async fn get_entries(
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<OtpEntry>, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        entries_from_vault(&vault)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn copy_code(
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    let code = tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let entry = vault
-            .entry_by_id(&id)
-            .ok_or_else(|| format!("entry '{}' not found", id))?
-            .clone();
-        // Copy the raw digits: the display spacing would break paste into OTP fields.
-        tofa_core::totp::generate_code_now(&entry).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard()
-        .write_text(code)
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-/// Copy a single entry's `otpauth://` URI to the system clipboard.
-/// Mirrors the TUI's `u` shortcut and `tofa code <name> --uri --copy`
-/// on the CLI. Useful for moving one account to another authenticator
-/// without exporting the whole vault.
-#[tauri::command]
-pub async fn copy_uri(
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    let uri = tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let entry = vault
-            .entry_by_id(&id)
-            .ok_or_else(|| format!("entry '{}' not found", id))?
-            .clone();
-        Ok::<String, String>(tofa_core::qr::build_otpauth_uri(&entry))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard().write_text(uri).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-/// Build the entry's `otpauth://` URI with the secret portion replaced
-/// by bullets, so it can be displayed in the detail view without
-/// leaking the secret. Uses the cached session passphrase — no
-/// re-prompt — since nothing sensitive is returned.
-#[tauri::command]
-pub async fn get_masked_uri(
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<String, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let entry = vault
-            .entry_by_id(&id)
-            .ok_or_else(|| format!("entry '{}' not found", id))?
-            .clone();
-        let uri = tofa_core::qr::build_otpauth_uri(&entry);
-        Ok::<String, String>(tofa_core::qr::mask_otpauth_uri(&uri, &entry.secret))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Return the full `otpauth://` URI including the unmasked secret.
-/// Requires the user's passphrase, exactly like `get_secret`. The UI
-/// uses this to swap in the real URI after the user passes the reveal
-/// gate, then re-masks after 30s.
-#[tauri::command]
-pub fn get_full_uri(
-    id: String,
-    passphrase: String,
-    state: State<Mutex<AppState>>,
-) -> Result<String, String> {
-    let s = state.lock().map_err(|e| e.to_string())?;
-    let vault = tofa_core::store::Vault::load(&s.vault_path, &passphrase)
-        .map_err(|_| "Wrong passphrase.".to_string())?;
-    let entry = vault
-        .entry_by_id(&id)
-        .ok_or_else(|| format!("Entry '{}' not found.", id))?;
-    Ok(tofa_core::qr::build_otpauth_uri(entry))
-}
-
-#[tauri::command]
-pub fn get_settings() -> Result<Settings, String> {
-    let path = settings_path();
-    if path.exists() {
-        let s = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        serde_json::from_str(&s).map_err(|e| e.to_string())
-    } else {
-        Ok(Settings {
-            vault_path: default_vault_path().to_string_lossy().to_string(),
-            theme: default_theme(),
-            lock_after_seconds: default_lock_after_seconds(),
+pub async fn delete_entry(id: String, app: AppHandle) -> Answer<()> {
+    let mut vault = open_vault(&app)?;
+    blocking(move || {
+        vault.change(|vault| {
+            vault.remove_by_id(&id);
+            Ok(())
         })
+    })
+    .await
+}
+
+fn copy(app: &AppHandle, text: String) -> Answer<()> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+/// Copy the raw digits: the space shown in the middle of a code would break
+/// pasting into a form.
+#[tauri::command]
+pub fn copy_code(id: String, app: AppHandle) -> Answer<()> {
+    let vault = open_vault(&app)?;
+    let code = generate_code_now(find(&vault, &id)?).map_err(|e| e.to_string())?;
+    copy(&app, code)
+}
+
+/// Useful for moving one account to another authenticator without exporting the
+/// whole vault.
+#[tauri::command]
+pub fn copy_uri(id: String, app: AppHandle) -> Answer<()> {
+    let vault = open_vault(&app)?;
+    copy(&app, qr::build_otpauth_uri(find(&vault, &id)?))
+}
+
+/// The account's URI with bullets for a secret, which can be shown to anybody
+/// who sees the code.
+#[tauri::command]
+pub fn get_masked_uri(id: String, app: AppHandle) -> Answer<String> {
+    let vault = open_vault(&app)?;
+    Ok(qr::build_masked_otpauth_uri(find(&vault, &id)?))
+}
+
+#[derive(Serialize)]
+pub struct Revealed {
+    secret: String,
+    uri: String,
+}
+
+/// What an account is made of, for whoever knows the passphrase and not just for
+/// whoever finds the app open.
+#[tauri::command]
+pub fn reveal(id: String, passphrase: String, app: AppHandle) -> Answer<Revealed> {
+    let vault = open_vault(&app)?;
+    if !vault.opens_with(&zeroize::Zeroizing::new(passphrase)) {
+        return Err(WRONG_PASSPHRASE.to_string());
+    }
+    let entry = find(&vault, &id)?;
+    Ok(Revealed {
+        secret: entry.secret.clone(),
+        uri: qr::build_otpauth_uri(entry),
+    })
+}
+
+// ----- adding accounts -----
+
+/// What to tell the user once accounts were added.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Imported {
+    message: String,
+    /// Whether everything that was found could be used.
+    complete: bool,
+}
+
+impl From<ImportReport> for Imported {
+    fn from(report: ImportReport) -> Self {
+        let message = match (&*report.added, &*report.duplicates, &*report.skipped) {
+            ([name], [], []) => format!("Added: {name}"),
+            ([], [name], []) => format!("\"{name}\" is already in the vault."),
+            _ => report.to_string(),
+        };
+        Self {
+            message,
+            complete: report.skipped.is_empty(),
+        }
+    }
+}
+
+/// Add the accounts that `read` finds, however long the user takes to show them.
+async fn import(
+    app: &AppHandle,
+    read: impl FnOnce() -> Answer<Import> + Send + 'static,
+) -> Answer<Imported> {
+    let mut vault = open_vault(app)?;
+    blocking(move || {
+        let import = read()?;
+        let report = vault.change(|vault| Ok::<_, String>(vault.import(import, None)))?;
+        Ok(report.into())
+    })
+    .await
+}
+
+/// Addresses only: the page has nowhere to give a name to a secret on its own.
+#[tauri::command]
+pub async fn add_from_text(text: String, app: AppHandle) -> Answer<Imported> {
+    import(&app, move || parse_text(&text)).await
+}
+
+/// `None` when the user picked nothing.
+#[tauri::command]
+pub async fn pick_and_import_files(app: AppHandle) -> Answer<Option<Imported>> {
+    let _pin = Pin::new();
+    let dialog = app
+        .dialog()
+        .file()
+        .set_title("Open QR images or import files")
+        .add_filter("Supported files", tofa_core::import::EXTENSIONS);
+    let picked = blocking(move || Ok(dialog.blocking_pick_files())).await?;
+    let files: Result<Vec<PathBuf>, _> = picked
+        .unwrap_or_default()
+        .into_iter()
+        .map(|file| file.into_path().map_err(|e| e.to_string()))
+        .collect();
+    match files? {
+        files if files.is_empty() => Ok(None),
+        files => import(&app, move || parse_files(&files)).await.map(Some),
     }
 }
 
 #[tauri::command]
-pub async fn pick_and_import_file(
-    window: tauri::Window,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
-    let handle = window.app_handle().clone();
-    // pick_files (plural) returns Option<Vec<FilePath>>; the native
-    // dialog lets the user ⌘-click / Shift-click to grab several
-    // files at once, so a JSON + a backup zip + a printout PNG can
-    // all be imported in a single round-trip.
-    let picked = tokio::task::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        Ok::<_, String>(
-            handle
-                .dialog()
-                .file()
-                .set_title("Open QR images or import files")
-                .add_filter(
-                    "Supported files",
-                    &[
-                        "png", "jpg", "jpeg", "gif", "bmp", "webp", "tiff", "json", "2fas", "txt",
-                        "csv", "zip",
-                    ],
-                )
-                .blocking_pick_files(),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    let picked = match picked {
-        None => return Ok(vec![]),
-        Some(p) if p.is_empty() => return Ok(vec![]),
-        Some(p) => p,
-    };
-
-    // Read every file before unlocking the vault so we don't hold the
-    // passphrase while doing I/O. Files that disappear between the
-    // dialog returning and us reading them just get skipped.
-    let mut payloads: Vec<(String, Vec<u8>)> = Vec::with_capacity(picked.len());
-    for fp in picked {
-        let path = fp.into_path().map_err(|e| e.to_string())?;
-        let filename = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        match std::fs::read(&path) {
-            Ok(bytes) => payloads.push((filename, bytes)),
-            Err(_) => continue,
-        }
-    }
-    if payloads.is_empty() {
-        return Err("No readable files in selection.".into());
-    }
-
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    tokio::task::spawn_blocking(move || {
-        // Concatenate every file's parsed secrets first, then do one
-        // vault-load + N adds + one save. Files that fail parse_bytes
-        // (unsupported, corrupt, no QR) are counted but don't abort
-        // the rest — the user gets one useful toast instead of an
-        // error halfway through.
-        let mut all_otps: Vec<tofa_core::qr::OtpSecret> = Vec::new();
-        let mut failed = 0usize;
-        for (filename, bytes) in &payloads {
-            match extract_otps_from_bytes(filename, bytes) {
-                Ok(mut otps) => all_otps.append(&mut otps),
-                Err(_) => failed += 1,
-            }
-        }
-        if all_otps.is_empty() {
-            return Err(if failed > 0 {
-                format!("None of the {failed} file(s) contained recognisable accounts.")
-            } else {
-                "No accounts found.".to_string()
-            });
-        }
-
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-        for otp in all_otps {
-            let name = otp.meta.derive_name();
-            let entry = otp.into_vault_entry(name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(name);
-            }
-        }
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok(added)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn pick_vault_folder(window: tauri::Window) -> Result<Option<String>, String> {
-    let handle = window.app_handle().clone();
-    tokio::task::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        let folder = handle
-            .dialog()
-            .file()
-            .set_title("Select vault folder")
-            .blocking_pick_folder();
-        Ok(folder.map(|p| p.to_string()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub fn save_settings(settings: Settings, state: State<Mutex<AppState>>) -> Result<(), String> {
-    let path = settings_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let s = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())?;
-    let mut st = state.lock().map_err(|e| e.to_string())?;
-    st.vault_path = std::path::PathBuf::from(&settings.vault_path);
-    st.cache.set_lock_after(
-        settings
-            .lock_after_seconds
-            .map(std::time::Duration::from_secs),
-    );
-    st.cache.lock();
-    Ok(())
-}
-
-#[tauri::command]
-pub fn get_secret(
-    id: String,
-    passphrase: String,
-    state: State<Mutex<AppState>>,
-) -> Result<String, String> {
-    let s = state.lock().map_err(|e| e.to_string())?;
-    let vault = tofa_core::store::Vault::load(&s.vault_path, &passphrase)
-        .map_err(|_| "Wrong passphrase.".to_string())?;
-    let entry = vault
-        .entry_by_id(&id)
-        .ok_or_else(|| format!("Entry '{}' not found.", id))?;
-    Ok(entry.secret.clone())
-}
-
-#[tauri::command]
-pub fn lock(state: State<Mutex<AppState>>, app: tauri::AppHandle) -> Result<(), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    s.cache.lock();
-    let _ = app.emit("session-locked", ());
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn delete_entry(
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    tokio::task::spawn_blocking(move || {
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        if !vault.remove_by_id(&id) {
-            return Err(format!("entry '{}' not found", id));
-        }
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn scan_screen(
-    app: tauri::AppHandle,
-    state: State<'_, Mutex<AppState>>,
-) -> Result<Vec<String>, String> {
-    // 1. Request screen recording permission (macOS Sequoia requires explicit API call)
+pub async fn scan_screen(app: AppHandle) -> Answer<Imported> {
+    let _pin = Pin::new();
     #[cfg(target_os = "macos")]
     {
         extern "C" {
             fn CGRequestScreenCaptureAccess() -> bool;
         }
-        let granted = unsafe { CGRequestScreenCaptureAccess() };
-        if !granted {
+        // SAFETY: a plain C function that takes nothing.
+        if !unsafe { CGRequestScreenCaptureAccess() } {
             return Err("Screen recording permission denied. Enable it in System Settings → Privacy & Security → Screen Recording.".to_string());
         }
     }
-
-    // 2. Hide window so it doesn't appear in the screenshot
-    if let Some(win) = app.get_webview_window("popover") {
-        let _ = win.hide();
-    }
-    std::thread::sleep(std::time::Duration::from_millis(250));
-
-    // 3. Take screenshot
-    let tmp = std::env::temp_dir().join(format!("tofa_scan_{}.png", std::process::id()));
-    std::process::Command::new("screencapture")
-        .args(["-x", "-t", "png", tmp.to_str().unwrap_or_default()])
-        .status()
-        .map_err(|e| e.to_string())?;
-
-    // 4. Window reappears immediately — user sees progress while we process
-    if let Some(win) = app.get_webview_window("popover") {
-        let _ = win.show();
-        let _ = win.set_focus();
-    }
-    let _ = app.emit("scan-step", "Reading screenshot…");
-
-    // 4. Decode QR codes from screenshot
-    let _ = app.emit("scan-step", "Detecting QR codes…");
-    let uris = tofa_core::qr::scan_all_qr_uris(&tmp)
-        .map_err(|_| "No QR code found on screen.".to_string());
-    let _ = std::fs::remove_file(&tmp);
-    let uris = uris?;
-    let _ = app.emit(
-        "scan-step",
-        format!("Found {} code(s) — decoding…", uris.len()),
-    );
-
-    // 5. Save to vault
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    let app_handle = app.clone();
-    let added = tokio::task::spawn_blocking(move || {
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-
-        // Expand each scanned URI — migration QRs contain multiple accounts.
-        // Per-URI parse errors are swallowed so a single bad QR on the screen
-        // doesn't sink the whole scan.
-        let mut otps: Vec<tofa_core::qr::OtpSecret> = Vec::new();
-        for uri in &uris {
-            if let Ok(found) = tofa_core::import::parse_uri(uri) {
-                otps.extend(found);
-            }
+    let popover = app.get_webview_window("popover");
+    let handle = app.clone();
+    import(&app, move || {
+        // The popover must not hide a QR code, and takes a moment to go.
+        if let Some(popover) = &popover {
+            let _ = popover.hide();
         }
-
-        for otp in otps {
-            let name = otp.meta.derive_name();
-            let entry = otp.into_vault_entry(name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(name);
-            }
+        std::thread::sleep(Duration::from_millis(250));
+        let capture = Capture::take();
+        if let Some(popover) = &popover {
+            let _ = popover.show();
+            let _ = popover.set_focus();
         }
-
-        let _ = app_handle.emit("scan-step", "Saving to vault…");
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok::<Vec<String>, String>(added)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    if added.is_empty() {
-        Err("No valid OTP QR codes found.".to_string())
-    } else {
-        Ok(added)
-    }
-}
-
-#[tauri::command]
-pub async fn scan_image_bytes(
-    b64: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&b64)
-        .map_err(|e| e.to_string())?;
-    // Bytes from the JS drop handler don't carry a filename; treat them
-    // as PNG so the unified dispatcher routes through the image branch.
-    let otps = extract_otps_from_bytes("drop.png", &bytes)
-        .map_err(|_| "No QR code found in image.".to_string())?;
-
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    let added = tokio::task::spawn_blocking(move || {
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-        for otp in otps {
-            let name = otp.meta.derive_name();
-            let entry = otp.into_vault_entry(name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(name);
-            }
-        }
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok::<Vec<String>, String>(added)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    if added.is_empty() {
-        Err("No valid OTP QR codes found in image.".to_string())
-    } else {
-        Ok(added)
-    }
-}
-
-#[tauri::command]
-pub async fn add_from_uri(
-    uri: String,
-    name: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    tokio::task::spawn_blocking(move || {
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-
-        // The text input accepts: a Google-Authenticator migration URI
-        // (multiple accounts), a multi-line list of `otpauth://` URIs
-        // (Ente-style paste, also multiple accounts), or a single
-        // `otpauth://` URI. Bulk inputs ignore the user-supplied name
-        // since one name can't sensibly cover N entries.
-        let otps: Vec<tofa_core::qr::OtpSecret> = if uri.starts_with("otpauth-migration://") {
-            tofa_core::import::parse_migration_uri(&uri)?
-        } else if tofa_core::import::is_multi_otpauth_paste(&uri) {
-            tofa_core::import::parse_text_uris(&uri)?
-        } else {
-            vec![tofa_core::qr::parse_input(&uri).map_err(|e| e.to_string())?]
-        };
-
-        for otp in otps {
-            let entry_name = if !name.trim().is_empty() && added.is_empty() {
-                name.clone()
-            } else {
-                otp.meta.derive_name()
-            };
-            let entry = otp.into_vault_entry(entry_name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(entry_name);
-            }
-        }
-
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok(added)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn scan_camera(
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
-    use std::io::{BufRead, BufReader, Write as _};
-    use std::net::TcpListener;
-
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    let html = cam_html();
-
-    let uri = tokio::task::spawn_blocking(move || -> Result<String, String> {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let url = format!("http://127.0.0.1:{port}");
-
-        #[cfg(target_os = "macos")]
-        std::process::Command::new("open").arg(&url).spawn().ok();
-
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
-            let mut req_line = String::new();
-            reader.read_line(&mut req_line).ok();
-            let mut content_length = 0usize;
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).ok();
-                if line.trim().is_empty() { break; }
-                if let Some(v) = line.trim().strip_prefix("Content-Length:") {
-                    content_length = v.trim().parse().unwrap_or(0);
-                }
-            }
-            if req_line.starts_with("GET /jsQR.min.js") {
-                let js = tofa_core::JSQR_MIN_JS;
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/javascript; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
-                    js.len(), js
-                );
-                stream.write_all(resp.as_bytes()).ok();
-            } else if req_line.starts_with("GET /") {
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
-                    html.len(), html
-                );
-                stream.write_all(resp.as_bytes()).ok();
-            } else if req_line.starts_with("POST /result") && content_length > 0 && content_length <= 8192 {
-                let mut body = vec![0u8; content_length];
-                use std::io::Read;
-                reader.read_exact(&mut body).ok();
-                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").ok();
-                return Ok(String::from_utf8_lossy(&body).to_string());
-            } else {
-                stream.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n").ok();
-            }
-        }
-        Err("No QR code received.".to_string())
-    }).await.map_err(|e| e.to_string())??;
-
-    if uri.is_empty() {
-        return Err("No QR code received.".to_string());
-    }
-
-    tokio::task::spawn_blocking(move || {
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-
-        let otps = tofa_core::import::parse_uri(&uri)?;
-
-        for otp in otps {
-            let name = otp.meta.derive_name();
-            let entry = otp.into_vault_entry(name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(name);
-            }
-        }
-
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok(added)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-fn cam_html() -> String {
-    include_str!("cam.html").to_string()
-}
-
-/// Thin wrapper around the unified `tofa_core::import::parse_bytes`
-/// dispatcher. Kept as a function (rather than inlined at call sites)
-/// because three commands route through it: `pick_and_import_file`,
-/// `import_file`, and the drop handler invoked from JS.
-fn extract_otps_from_bytes(
-    filename: &str,
-    bytes: &[u8],
-) -> Result<Vec<tofa_core::qr::OtpSecret>, String> {
-    tofa_core::import::parse_bytes(filename, bytes)
-}
-
-#[tauri::command]
-pub async fn import_file(
-    filename: String,
-    b64: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&b64)
-        .map_err(|e| e.to_string())?;
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-    tokio::task::spawn_blocking(move || {
-        let otps = extract_otps_from_bytes(&filename, &bytes)?;
-        let mut vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let today = tofa_core::today_iso();
-        let mut added = Vec::new();
-        for otp in otps {
-            let name = otp.meta.derive_name();
-            let entry = otp.into_vault_entry(name.clone(), today.clone());
-            if vault.add_entry_if_unique(entry) {
-                added.push(name);
-            }
-        }
-        vault
-            .save(&vault_path, &passphrase)
-            .map_err(|e| e.to_string())?;
-        Ok(added)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-fn entries_from_vault(vault: &tofa_core::store::Vault) -> Result<Vec<OtpEntry>, String> {
-    vault
-        .entries()
-        .iter()
-        .map(|entry| {
-            let code = tofa_core::totp::generate_code_now(entry)
-                .map(|raw| tofa_core::totp::format_code(&raw))
-                .unwrap_or_else(|_| "------".to_string());
-            let seconds_left = tofa_core::totp::seconds_remaining_now(entry);
-            // Use split_name: no colon → account=name, issuer="" (not the reverse)
-            let (issuer, account) = tofa_core::qr::OtpMeta::split_name(&entry.name);
-            Ok(OtpEntry {
-                id: entry.id.clone(),
-                name: entry.name.clone(),
-                issuer,
-                account,
-                code,
-                seconds_left,
-                period: entry.period,
-                digits: entry.digits as u32,
-                algorithm: entry.algorithm.clone(),
-                created_at: entry.created_at.clone(),
-            })
+        capture?.read(|step| {
+            let _ = handle.emit("scan-step", step);
         })
-        .collect()
-}
-
-/// Generate a QR code PNG for a single vault entry and return it as a base64 data URI.
-/// Encodes the entry as an otpauth:// URI so any authenticator can scan it.
-#[tauri::command]
-pub async fn generate_entry_qr(
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<String, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let entry = vault
-            .entry_by_id(&id)
-            .ok_or_else(|| format!("entry '{}' not found", id))?;
-
-        let uri = tofa_core::qr::build_otpauth_uri(entry);
-        tofa_core::qr::uri_to_qr_data_uri(&uri).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
-/// Generate a QR code PNG for a selection of vault entries using the Google
-/// Authenticator migration format, returned as a base64 data URI.
+/// Whether anybody still waits for the camera.
+static SCANNING: AtomicBool = AtomicBool::new(false);
+
 #[tauri::command]
-pub async fn generate_selection_qr(
-    ids: Vec<String>,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<String, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-
-        let selection: Vec<tofa_core::store::VaultEntry> = ids
-            .iter()
-            .filter_map(|id| vault.entry_by_id(id).cloned())
-            .collect();
-
-        if selection.is_empty() {
-            return Err("No matching entries found.".to_string());
-        }
-
-        let uri = tofa_core::build_selection_uri(&selection).map_err(|e| e.to_string())?;
-        tofa_core::qr::uri_to_qr_data_uri(&uri).map_err(|e| e.to_string())
+pub async fn scan_camera(app: AppHandle) -> Answer<Imported> {
+    let _pin = Pin::new();
+    SCANNING.store(true, Ordering::Relaxed);
+    import(&app, || {
+        let server = CameraServer::bind(0).map_err(|e| e.to_string())?;
+        let url = server.url().map_err(|e| e.to_string())?;
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(opener)
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        server.wait_while(PATIENCE, || SCANNING.load(Ordering::Relaxed))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
-/// Per-entry QR result for the multi-otpauth export.
+#[tauri::command]
+pub fn cancel_scan() {
+    SCANNING.store(false, Ordering::Relaxed);
+}
+
+// ----- moving accounts elsewhere -----
+
+fn selection(vault: &OpenVault, ids: &[String]) -> Answer<Vec<VaultEntry>> {
+    ids.iter().map(|id| find(vault, id).cloned()).collect()
+}
+
+fn draw(uri: &str) -> Answer<String> {
+    qr::uri_to_qr_data_uri(uri).map_err(|e| e.to_string())
+}
+
+/// One account as a QR code that any authenticator can scan.
+#[tauri::command]
+pub async fn generate_entry_qr(id: String, app: AppHandle) -> Answer<String> {
+    let vault = open_vault(&app)?;
+    blocking(move || draw(&qr::build_otpauth_uri(find(&vault, &id)?))).await
+}
+
+/// Several accounts in one QR code, in the Google Authenticator format.
+#[tauri::command]
+pub async fn generate_selection_qr(ids: Vec<String>, app: AppHandle) -> Answer<String> {
+    let vault = open_vault(&app)?;
+    blocking(move || {
+        let accounts = selection(&vault, &ids)?;
+        draw(&qr::build_selection_uri(&accounts).map_err(|e| e.to_string())?)
+    })
+    .await
+}
+
 #[derive(Serialize)]
 pub struct OtpauthQrItem {
-    pub name: String,
-    pub data_uri: String,
+    name: String,
+    data_uri: String,
 }
 
-/// Generate one otpauth:// QR PNG per selected entry, returned as a list
-/// so the frontend can paginate. Each PNG preserves period/algorithm/digits
-/// for its entry — use this when the migration QR can't combine the selection
-/// (e.g., mixed 30s and non-30s periods).
+/// One QR code per account, which keeps every setting of each.
 #[tauri::command]
-pub async fn generate_otpauth_list(
-    ids: Vec<String>,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<Vec<OtpauthQrItem>, String> {
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    tokio::task::spawn_blocking(move || {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-
-        let selection: Vec<tofa_core::store::VaultEntry> = ids
-            .iter()
-            .filter_map(|id| vault.entry_by_id(id).cloned())
-            .collect();
-
-        if selection.is_empty() {
-            return Err("No matching entries found.".to_string());
-        }
-
-        let mut items = Vec::with_capacity(selection.len());
-        for entry in &selection {
-            let uri = tofa_core::qr::build_otpauth_uri(entry);
-            let data_uri = tofa_core::qr::uri_to_qr_data_uri(&uri).map_err(|e| e.to_string())?;
-            items.push(OtpauthQrItem {
+pub async fn generate_otpauth_list(ids: Vec<String>, app: AppHandle) -> Answer<Vec<OtpauthQrItem>> {
+    let vault = open_vault(&app)?;
+    blocking(move || {
+        let accounts = selection(&vault, &ids)?;
+        let drawn = accounts.iter().map(|entry| {
+            Ok(OtpauthQrItem {
                 name: entry.name.clone(),
-                data_uri,
-            });
-        }
-        Ok(items)
+                data_uri: draw(&qr::build_otpauth_uri(entry))?,
+            })
+        });
+        drawn.collect()
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
-/// One QR PNG to package into the zip.
-#[derive(Deserialize)]
-pub struct QrZipItem {
-    pub name: String,
-    pub data_uri: String,
+/// Ask where to save something that holds secrets, and write it for the user's
+/// eyes only. Returns whether it was saved.
+async fn save_as(
+    app: &AppHandle,
+    title: &str,
+    filename: String,
+    (kind, extension): (&str, &str),
+    content: Vec<u8>,
+) -> Answer<bool> {
+    let _pin = Pin::new();
+    let dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(filename)
+        .add_filter(kind, &[extension]);
+    blocking(move || {
+        let Some(picked) = dialog.blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        tofa_core::write_private(&path, &content).map_err(|e| e.to_string())?;
+        Ok(true)
+    })
+    .await
 }
 
-/// Bundle a list of QR PNGs into a single zip with a printable one-pager.
-/// Asks the user once for the zip's destination path, then writes:
-/// - `<NN>-<sanitized-name>.png` per item
-/// - `print.html` — a self-contained one-pager that lists all QRs in a
-///   responsive grid and is print-stylesheet-friendly (open in any
-///   browser, hit Cmd-P, print or save as PDF).
-/// Save the given vault entry IDs as a plain-text URI list — one
-/// `otpauth://` per line, no trailing newline. Triggers a save dialog
-/// so the user picks the destination. The file round-trips through
-/// `parse_file` (the unified import dispatcher's .txt branch) so
-/// importing it back is a one-liner.
+/// One `otpauth://` URI per line, as `tofa import` reads them.
 #[tauri::command]
-pub async fn save_uri_list(
-    window: tauri::Window,
-    ids: Vec<String>,
-    state: State<'_, Mutex<AppState>>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    if ids.is_empty() {
-        return Err("nothing to save".to_string());
-    }
-
-    let (vault_path, passphrase) = take_unlocked(&state, &app)?;
-
-    // Build the URI list off the UI thread — vault load + entry lookup
-    // shouldn't block the dialog.
-    let body = tokio::task::spawn_blocking(move || -> Result<String, String> {
-        let vault =
-            tofa_core::store::Vault::load(&vault_path, &passphrase).map_err(|e| e.to_string())?;
-        let mut entries: Vec<tofa_core::store::VaultEntry> = Vec::with_capacity(ids.len());
-        for id in &ids {
-            let e = vault
-                .entry_by_id(id)
-                .ok_or_else(|| format!("entry '{id}' not found"))?
-                .clone();
-            entries.push(e);
-        }
-        Ok(tofa_core::qr::entries_to_uri_list(&entries))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    let handle = window.app_handle().clone();
-    let path = tokio::task::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        let date = tofa_core::today_iso();
-        handle
-            .dialog()
-            .file()
-            .set_title("Save URI list")
-            .set_file_name(format!("tofa-export-{date}.txt"))
-            .add_filter("Text file", &["txt"])
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let path = match path {
-        None => return Ok(()), // user cancelled
-        Some(p) => p.into_path().map_err(|e| e.to_string())?,
-    };
-
-    std::fs::write(&path, body).map_err(|e| e.to_string())
+pub async fn save_uri_list(ids: Vec<String>, app: AppHandle) -> Answer<bool> {
+    let list = qr::entries_to_uri_list(&selection(&open_vault(&app)?, &ids)?);
+    let filename = format!("tofa-export-{}.txt", tofa_core::today_iso());
+    let kind = ("Text file", "txt");
+    save_as(&app, "Save URI list", filename, kind, list.into_bytes()).await
 }
 
 #[tauri::command]
-pub async fn save_qr_zip(window: tauri::Window, items: Vec<QrZipItem>) -> Result<(), String> {
-    if items.is_empty() {
-        return Err("nothing to save".to_string());
-    }
+pub async fn save_qr_zip(items: Vec<QrZipItem>, app: AppHandle) -> Answer<bool> {
+    let zip = build_qr_zip(&items)?;
+    let kind = ("Zip archive", "zip");
+    save_as(&app, "Save QR Codes", "tofa-qrs.zip".to_string(), kind, zip).await
+}
 
-    let handle = window.app_handle().clone();
-    let path = tokio::task::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        handle
-            .dialog()
-            .file()
-            .set_title("Save QR Codes")
-            .set_file_name("tofa-qrs.zip")
-            .add_filter("Zip archive", &["zip"])
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+#[tauri::command]
+pub async fn save_qr_png(name: String, data_uri: String, app: AppHandle) -> Answer<bool> {
+    let png = data_uri
+        .strip_prefix("data:image/png;base64,")
+        .ok_or("invalid data URI")?;
+    let png = STANDARD.decode(png).map_err(|e| e.to_string())?;
+    let filename = format!("{}.png", qr::sanitize_filename(&name));
+    save_as(&app, "Save QR Code", filename, ("PNG image", "png"), png).await
+}
 
-    let path = match path {
-        None => return Ok(()), // user cancelled
-        Some(p) => p.into_path().map_err(|e| e.to_string())?,
+// ----- settings -----
+
+#[tauri::command]
+pub fn get_settings(app: AppHandle) -> Answer<Settings> {
+    Ok(state(&app.state())?.settings.clone())
+}
+
+/// Keep these settings. The vault locks when they point to another one.
+#[tauri::command]
+pub fn save_settings(settings: Settings, app: AppHandle) -> Answer<()> {
+    settings.save()?;
+    let before = {
+        let shared = app.state();
+        let mut state = state(&shared)?;
+        std::mem::replace(&mut state.settings, settings.clone())
     };
-
-    let bytes = build_qr_zip(&items)?;
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())
-}
-
-fn build_qr_zip(items: &[QrZipItem]) -> Result<Vec<u8>, String> {
-    use std::io::Write;
-    use zip::write::SimpleFileOptions;
-
-    let mut buf = std::io::Cursor::new(Vec::new());
-    let mut zip = zip::ZipWriter::new(&mut buf);
-    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-
-    let mut filenames = Vec::with_capacity(items.len());
-    for (i, item) in items.iter().enumerate() {
-        let png = item
-            .data_uri
-            .strip_prefix("data:image/png;base64,")
-            .ok_or_else(|| format!("item {} is not a PNG data URI", i))?;
-        let png_bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, png)
-            .map_err(|e| format!("base64 decode failed for item {}: {}", i, e))?;
-
-        let filename = format!(
-            "{:02}-{}.png",
-            i + 1,
-            tofa_core::qr::sanitize_filename(&item.name)
-        );
-        zip.start_file(&filename, opts).map_err(|e| e.to_string())?;
-        zip.write_all(&png_bytes).map_err(|e| e.to_string())?;
-        filenames.push((filename, item.name.clone()));
+    if before.vault_file() != settings.vault_file() {
+        lock_vault(&app, None);
     }
-
-    zip.start_file("print.html", opts)
-        .map_err(|e| e.to_string())?;
-    zip.write_all(build_print_html(&filenames).as_bytes())
-        .map_err(|e| e.to_string())?;
-
-    zip.finish().map_err(|e| e.to_string())?;
-    Ok(buf.into_inner())
+    Ok(())
 }
 
-fn build_print_html(items: &[(String, String)]) -> String {
-    let cells: String = items
-        .iter()
-        .map(|(filename, label)| {
-            format!(
-                r#"<figure><img src="{}" alt="{}"><figcaption>{}</figcaption></figure>"#,
-                html_escape(filename),
-                html_escape(label),
-                html_escape(label),
-            )
-        })
-        .collect();
-
-    format!(
-        r#"<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Tofa QR codes</title>
-<style>
-  :root {{ color-scheme: light; }}
-  body {{
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    margin: 24px;
-    color: #111;
-    background: #fff;
-  }}
-  h1 {{ font-size: 18px; margin: 0 0 4px; }}
-  p.intro {{ font-size: 12px; color: #666; margin: 0 0 24px; }}
-  .grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 24px;
-  }}
-  figure {{
-    margin: 0;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    padding: 12px;
-    page-break-inside: avoid;
-    break-inside: avoid;
-    text-align: center;
-  }}
-  figure img {{
-    width: 100%;
-    max-width: 180px;
-    height: auto;
-    image-rendering: pixelated;
-    background: #fff;
-  }}
-  figcaption {{
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px;
-    word-break: break-all;
-    margin-top: 8px;
-  }}
-  @media print {{
-    body {{ margin: 12mm; }}
-    .grid {{ gap: 12px; }}
-    figure {{ border-color: #000; }}
-  }}
-</style>
-</head>
-<body>
-<h1>Tofa OTP backup</h1>
-<p class="intro">Each QR encodes an otpauth:// URI for one account. Scan with any authenticator app.</p>
-<div class="grid">{}</div>
-</body>
-</html>
-"#,
-        cells
-    )
+/// The vault inside the folder that the user picks, if any.
+#[tauri::command]
+pub async fn pick_vault_folder(app: AppHandle) -> Answer<Option<PathBuf>> {
+    let _pin = Pin::new();
+    let dialog = app.dialog().file().set_title("Select vault folder");
+    let picked = blocking(move || Ok(dialog.blocking_pick_folder())).await?;
+    let folder = picked.map(|folder| folder.into_path().map_err(|e| e.to_string()));
+    Ok(folder.transpose()?.map(|folder| folder.join("vault.enc")))
 }
 
-fn html_escape(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            '&' => "&amp;".to_string(),
-            '<' => "&lt;".to_string(),
-            '>' => "&gt;".to_string(),
-            '"' => "&quot;".to_string(),
-            '\'' => "&#39;".to_string(),
-            c => c.to_string(),
-        })
-        .collect()
+/// How many dialogs, scans and the like took the focus from the popover.
+static PINS: AtomicUsize = AtomicUsize::new(0);
+
+/// Keeps the popover on screen while something else that the user asked for has
+/// the focus. It hides as soon as it loses it otherwise.
+struct Pin;
+
+impl Pin {
+    fn new() -> Self {
+        PINS.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
 }
+
+impl Drop for Pin {
+    fn drop(&mut self) {
+        PINS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+pub fn popover_is_pinned() -> bool {
+    PINS.load(Ordering::Relaxed) > 0
+}
+
+// ----- versions and updates -----
 
 #[derive(Serialize)]
 pub struct Versions {
-    pub app: String,
-    pub core: String,
+    app: &'static str,
+    core: &'static str,
 }
 
 #[tauri::command]
 pub fn get_versions() -> Versions {
     Versions {
-        app: env!("CARGO_PKG_VERSION").to_string(),
-        core: tofa_core::VERSION.to_string(),
+        app: env!("CARGO_PKG_VERSION"),
+        core: tofa_core::VERSION,
     }
 }
 
-#[derive(serde::Serialize, Clone)]
-pub struct UpdateInfo {
-    pub current: String,
-    pub latest: Option<String>,
-    pub available: bool,
+/// The version to update to, if there is one.
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Answer<Option<String>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|update| update.version))
 }
 
 #[tauri::command]
-pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
+pub async fn download_and_install(app: AppHandle) -> Answer<()> {
     use tauri_plugin_updater::UpdaterExt;
-    let current = env!("CARGO_PKG_VERSION").to_string();
-    match app.updater().map_err(|e| e.to_string())?.check().await {
-        Ok(Some(update)) => Ok(UpdateInfo {
-            current,
-            latest: Some(update.version.clone()),
-            available: true,
-        }),
-        Ok(None) => Ok(UpdateInfo {
-            current,
-            latest: None,
-            available: false,
-        }),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-#[tauri::command]
-pub async fn download_and_install(app: tauri::AppHandle) -> Result<(), String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
-        .check()
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "no update available".to_string())?;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
     update
+        .ok_or("no update available")?
         .download_and_install(|_chunk, _total| {}, || {})
         .await
         .map_err(|e| e.to_string())?;
     app.restart();
 }
 
-/// Save a base64-encoded PNG to a user-chosen location via native save dialog.
-#[tauri::command]
-pub async fn save_qr_png(
-    window: tauri::Window,
-    data_uri: String,
-    filename: String,
-) -> Result<(), String> {
-    let bytes = data_uri
-        .strip_prefix("data:image/png;base64,")
-        .ok_or("invalid data URI")?;
-    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, bytes)
-        .map_err(|e| e.to_string())?;
-
-    let handle = window.app_handle().clone();
-    let path = tokio::task::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        handle
-            .dialog()
-            .file()
-            .set_title("Save QR Code")
-            .set_file_name(&filename)
-            .add_filter("PNG image", &["png"])
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let path = match path {
-        None => return Ok(()), // user cancelled
-        Some(p) => p.into_path().map_err(|e| e.to_string())?,
-    };
-
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())
-}
-
-use std::sync::atomic::{AtomicBool, Ordering};
-
-/// Whether a tray click requested a download. Read once + cleared by
-/// `take_pending_download` from the About window JS on load.
+/// Whether a click in the tray asked for a download. The About window reads it
+/// once when it opens.
 #[derive(Default)]
 pub struct PendingDownload(pub AtomicBool);
 
 #[tauri::command]
-pub fn take_pending_download(state: tauri::State<'_, PendingDownload>) -> bool {
-    state.0.swap(false, Ordering::Relaxed)
+pub fn take_pending_download(pending: State<'_, PendingDownload>) -> bool {
+    pending.0.swap(false, Ordering::Relaxed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use tofa_core::Skipped;
 
-    fn item(name: &str) -> QrZipItem {
-        // 1x1 transparent PNG, base64-encoded — not a valid QR but a valid PNG
-        // for the encoder's "decode this base64" path.
-        let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
-        QrZipItem {
-            name: name.to_string(),
-            data_uri: format!("data:image/png;base64,{png_b64}"),
-        }
-    }
-
-    fn zip_filenames(zip_bytes: &[u8]) -> Vec<String> {
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).expect("read zip");
-        (0..archive.len())
-            .map(|i| archive.by_index(i).unwrap().name().to_string())
-            .collect()
-    }
-
-    fn zip_file_contents(zip_bytes: &[u8], name: &str) -> Vec<u8> {
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).expect("read zip");
-        let mut file = archive.by_name(name).expect("file in zip");
-        let mut buf = Vec::new();
-        file.read_to_end(&mut buf).expect("read file");
-        buf
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(ToString::to_string).collect()
     }
 
     #[test]
-    fn build_qr_zip_writes_one_png_per_item_plus_print_html() {
-        let items = vec![item("Foo:alice"), item("Bar:bob"), item("Baz:carol")];
-        let zip = build_qr_zip(&items).expect("build zip");
-        let names = zip_filenames(&zip);
-        assert!(names.contains(&"01-Foo_alice.png".to_string()));
-        assert!(names.contains(&"02-Bar_bob.png".to_string()));
-        assert!(names.contains(&"03-Baz_carol.png".to_string()));
-        assert!(names.contains(&"print.html".to_string()));
-    }
-
-    #[test]
-    fn build_qr_zip_print_html_references_each_png() {
-        let items = vec![item("Foo:alice"), item("Bar:bob")];
-        let zip = build_qr_zip(&items).expect("build zip");
-        let html = String::from_utf8(zip_file_contents(&zip, "print.html")).expect("utf8");
-        assert!(html.contains("<img src=\"01-Foo_alice.png\""));
-        assert!(html.contains("<img src=\"02-Bar_bob.png\""));
-        assert!(html.contains("Foo:alice"));
-        assert!(html.contains("Bar:bob"));
-    }
-
-    #[test]
-    fn build_qr_zip_html_escapes_entry_names() {
-        // Names with HTML-special characters must not break the page or open
-        // an injection vector when the user opens print.html in a browser.
-        let evil_item = QrZipItem {
-            name: "Evil <script>".to_string(),
-            data_uri: item("x").data_uri,
+    fn a_single_account_added_is_named() {
+        let report = ImportReport {
+            added: names(&["AWS:alice"]),
+            ..ImportReport::default()
         };
-        let zip = build_qr_zip(&[evil_item]).expect("build zip");
-        let html = String::from_utf8(zip_file_contents(&zip, "print.html")).expect("utf8");
-        assert!(!html.contains("<script>"), "raw <script> found in html");
-        assert!(html.contains("Evil &lt;script&gt;"));
-    }
-
-    #[test]
-    fn build_qr_zip_rejects_non_png_data_uri() {
-        let bad = QrZipItem {
-            name: "x".to_string(),
-            data_uri: "data:text/plain;base64,aGVsbG8=".to_string(),
+        let expected = Imported {
+            message: "Added: AWS:alice".to_string(),
+            complete: true,
         };
-        assert!(build_qr_zip(&[bad]).is_err());
+        assert_eq!(Imported::from(report), expected);
     }
 
     #[test]
-    fn settings_deserialize_legacy_without_lock_after() {
-        let json = r#"{ "vault_path": "/tmp/v.enc", "theme": "system" }"#;
-        let s: Settings = serde_json::from_str(json).unwrap();
-        assert_eq!(s.lock_after_seconds, Some(600));
+    fn an_account_left_out_is_never_silent() {
+        let report = ImportReport {
+            added: names(&["AWS:alice"]),
+            duplicates: Vec::new(),
+            skipped: vec![Skipped {
+                label: "Steam".to_string(),
+                reason: "HOTP codes are not supported".to_string(),
+            }],
+        };
+        let imported = Imported::from(report);
+        assert!(!imported.complete);
+        assert!(imported.message.contains("Steam"), "{}", imported.message);
     }
 
+    /// The page asks for new codes from that moment on.
     #[test]
-    fn settings_deserialize_never_lock() {
-        let json = r#"{ "vault_path": "/tmp/v.enc", "theme": "dark", "lock_after_seconds": null }"#;
-        let s: Settings = serde_json::from_str(json).unwrap();
-        assert_eq!(s.lock_after_seconds, None);
-    }
-
-    #[test]
-    fn settings_deserialize_explicit_lock_after() {
-        let json = r#"{ "vault_path": "/tmp/v.enc", "theme": "light", "lock_after_seconds": 60 }"#;
-        let s: Settings = serde_json::from_str(json).unwrap();
-        assert_eq!(s.lock_after_seconds, Some(60));
+    fn a_code_says_until_when_it_is_right() {
+        let mut entry = VaultEntry::new("AWS".into(), "JBSWY3DPEHPK3PXP".into(), String::new());
+        entry.period = 60;
+        assert_eq!(OtpEntry::new(&entry, 130).valid_until, 180);
     }
 }

@@ -1,4 +1,5 @@
 /target
+/dist/
 .superpowers/
 
 # Tauri build outputs and local test artifacts
@@ -11,6 +12,8 @@ tofa-app/src-tauri/gen/
 *.json
 !release-please-config.json
 !.release-please-manifest.json
+!tofa-app/package.json
+!tofa-app/package-lock.json
 !tofa-app/src-tauri/tauri.conf.json
 !tofa-app/src-tauri/capabilities/*.json
 !demo-video/*.json
@@ -30,6 +33,8 @@ tofa-app/src-tauri/gen/
 docs/superpowers/
 .worktrees/
 .claude/
+
+node_modules/
 
 # mdBook build output
 docs/book/dist/

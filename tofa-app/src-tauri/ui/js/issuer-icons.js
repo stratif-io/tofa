@@ -1,5 +1,3 @@
-'use strict';
-
 // === Issuer brand icons ===
 //
 // Maps a normalised issuer name (lowercase, alphanumerics only) to the
@@ -7,9 +5,8 @@
 //
 // Sources:
 //  - SVG paths: simpleicons.org (CC0), bundled into assets/svg/sprite.svg
-//  - Default colours: simpleicons brand hex
-//  - Overrides: a few entries use a brighter alternative when the upstream
-//    brand colour is too dark (#000-ish) to read on the dark theme.
+//  - Colours: simpleicons brand hex, or null for black logos, which take the
+//    colour of the text.
 //
 // To add an icon:
 //  1. Drop the upstream 24x24 SVG path into sprite.svg as
@@ -19,12 +16,12 @@
 //     differently.
 
 const ICONS = {
-  github:           { id: 'issuer-github',          color: '#FFFFFF' }, // brand #181717 too dark
+  github:           { id: 'issuer-github',          color: null },
   google:           { id: 'issuer-google',          color: '#4285F4' },
   microsoft:        { id: 'issuer-microsoft',       color: '#00A4EF' },
-  amazonaws:        { id: 'issuer-amazonaws',       color: '#FF9900' }, // AWS orange (brand hex too dark)
-  apple:            { id: 'issuer-apple',           color: '#FFFFFF' }, // brand #000 too dark
-  x:                { id: 'issuer-x',               color: '#FFFFFF' }, // brand #000 too dark
+  amazonaws:        { id: 'issuer-amazonaws',       color: '#FF9900' }, // the orange of the smile
+  apple:            { id: 'issuer-apple',           color: null },
+  x:                { id: 'issuer-x',               color: null },
   facebook:         { id: 'issuer-facebook',        color: '#0866FF' },
   discord:          { id: 'issuer-discord',         color: '#5865F2' },
   slack:            { id: 'issuer-slack',           color: '#4A154B' },
@@ -33,8 +30,8 @@ const ICONS = {
   linkedin:         { id: 'issuer-linkedin',        color: '#0A66C2' },
   gitlab:           { id: 'issuer-gitlab',          color: '#FC6D26' },
   bitbucket:        { id: 'issuer-bitbucket',       color: '#0052CC' },
-  vercel:           { id: 'issuer-vercel',          color: '#FFFFFF' }, // brand #000 too dark
-  notion:           { id: 'issuer-notion',          color: '#FFFFFF' }, // brand #000 too dark
+  vercel:           { id: 'issuer-vercel',          color: null },
+  notion:           { id: 'issuer-notion',          color: null },
   paypal:           { id: 'issuer-paypal',          color: '#003087' },
   coinbase:         { id: 'issuer-coinbase',        color: '#0052FF' },
   npm:              { id: 'issuer-npm',             color: '#CB3837' },
@@ -52,7 +49,7 @@ const ICONS = {
   mailchimp:        { id: 'issuer-mailchimp',       color: '#FFE01B' },
   adobe:            { id: 'issuer-adobe',           color: '#FF0000' },
   authelia:         { id: 'issuer-authelia',        color: '#FD4B2D' },
-  ovh:              { id: 'issuer-ovh',             color: '#4BA3E3' }, // brand #123F6D too dark
+  ovh:              { id: 'issuer-ovh',             color: '#123F6D' },
 };
 
 // Common alternative names users may enter. Mapped to the canonical slug
@@ -78,11 +75,15 @@ function normaliseSlug(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
-function iconForIssuer(issuer) {
+/** The logo of this issuer, if we have it: its id in the sprite and its colour. */
+export function iconForIssuer(issuer) {
   const slug = normaliseSlug(issuer);
-  if (!slug) return null;
-  const key = ALIASES[slug] || slug;
-  return ICONS[key] || null;
+  const icon = ICONS[ALIASES[slug] || slug];
+  return icon ? { id: icon.id, color: readable(icon.color) } : null;
 }
 
-window.IssuerIcons = { iconForIssuer };
+// Slack's purple disappears on black and Mailchimp's yellow on white. A third of
+// the text's colour is enough to tell every logo from the background.
+function readable(color) {
+  return color ? `color-mix(in srgb, ${color} 65%, var(--text))` : 'var(--text)';
+}

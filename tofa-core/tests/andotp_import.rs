@@ -1,4 +1,4 @@
-use tofa_core::qr::parse_json_bytes;
+use tofa_core::import::parse_json_bytes;
 
 fn fixture_bytes(name: &str) -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -10,14 +10,16 @@ fn fixture_bytes(name: &str) -> Vec<u8> {
 #[test]
 fn andotp_parses_three_totp_entries() {
     let bytes = fixture_bytes("andotp-fake.json");
-    let entries = parse_json_bytes(&bytes).expect("should parse andOTP file");
+    let entries = parse_json_bytes(&bytes)
+        .expect("should parse andOTP file")
+        .accounts;
     assert_eq!(entries.len(), 3, "HOTP entry must be skipped");
 }
 
 #[test]
 fn andotp_dropbox_entry() {
     let bytes = fixture_bytes("andotp-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Dropbox"))
@@ -32,7 +34,7 @@ fn andotp_dropbox_entry() {
 #[test]
 fn andotp_cloudflare_entry_has_non_default_params() {
     let bytes = fixture_bytes("andotp-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Cloudflare"))
@@ -45,7 +47,7 @@ fn andotp_cloudflare_entry_has_non_default_params() {
 #[test]
 fn andotp_hotp_entry_is_skipped() {
     let bytes = fixture_bytes("andotp-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     assert!(
         entries
             .iter()

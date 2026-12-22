@@ -1,6 +1,7 @@
-use crate::cli::{open_vault, read_passphrase, CliResult};
+use crate::cli::{unlock, CliResult};
 use clap::{Args, ValueEnum};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 pub enum ExportFormat {
@@ -14,7 +15,8 @@ pub enum ExportFormat {
 
 #[derive(Args)]
 pub struct ExportArgs {
-    /// Write to a file instead of stdout
+    /// Where to write, or `-` for the standard output. Defaults to
+    /// `tofa-export-<date>` in the current directory
     #[arg(long, value_name = "PATH")]
     pub output: Option<PathBuf>,
     /// Output format. Defaults to `json` for backwards compatibility.
@@ -23,28 +25,25 @@ pub struct ExportArgs {
 }
 
 pub fn run(args: ExportArgs, vault_path: PathBuf) -> CliResult {
-    let pass = read_passphrase("Passphrase: ")?;
-    let vault = open_vault(&vault_path, &pass)?;
-
-    let default_ext = match args.format {
-        ExportFormat::Json => "json",
-        ExportFormat::Uris => "txt",
+    let (vault, _) = unlock(&vault_path)?;
+    let (extension, body) = match args.format {
+        ExportFormat::Json => ("json", serde_json::to_string_pretty(vault.entries())?),
+        ExportFormat::Uris => ("txt", tofa_core::qr::entries_to_uri_list(vault.entries())),
     };
-    let out_path = args.output.unwrap_or_else(|| {
+    let body = Zeroizing::new(body);
+    let path = args.output.unwrap_or_else(|| {
         let date = tofa_core::today_iso();
-        PathBuf::from(format!("tofa-export-{date}.{default_ext}"))
+        PathBuf::from(format!("tofa-export-{date}.{extension}"))
     });
+    if path == Path::new("-") {
+        println!("{}", body.trim_end());
+        return Ok(());
+    }
 
+    tofa_core::write_private(&path, body.as_bytes())?;
     eprintln!("⚠  This file contains your secrets in plain text.");
     eprintln!("   Store it securely and delete it after use.");
-
-    let body = match args.format {
-        ExportFormat::Json => serde_json::to_string_pretty(vault.entries())?,
-        ExportFormat::Uris => tofa_core::qr::entries_to_uri_list(vault.entries()),
-    };
-    std::fs::write(&out_path, body)?;
-
     let count = vault.entries().len();
-    println!("{count} account(s) exported to {}", out_path.display());
+    println!("{count} account(s) exported to {}", path.display());
     Ok(())
 }

@@ -1,4 +1,5 @@
-use tofa_core::qr::{build_selection_uri, parse_input, parse_migration, SelectionExportError};
+use tofa_core::import::parse_input;
+use tofa_core::qr::{build_selection_uri, SelectionExportError};
 use tofa_core::store::VaultEntry;
 
 fn entry(name: &str, secret: &str, algorithm: &str, digits: u8, period: u32) -> VaultEntry {
@@ -34,7 +35,7 @@ fn single_entry_uses_otpauth_and_preserves_period() {
     let uri = build_selection_uri(std::slice::from_ref(&e)).expect("ok");
     assert!(uri.starts_with("otpauth://totp/"), "uri: {uri}");
 
-    let parsed = parse_input(&uri).expect("parse");
+    let parsed = parse_input(&uri).expect("parse").accounts.remove(0);
     assert_eq!(parsed.secret, "SELEXSINGLEAAAAA");
     assert_eq!(parsed.meta.algorithm.as_deref(), Some("SHA256"));
     assert_eq!(parsed.meta.digits, Some(8));
@@ -50,7 +51,7 @@ fn multiple_30s_entries_use_migration_format() {
     let uri = build_selection_uri(&entries).expect("ok");
     assert!(uri.starts_with("otpauth-migration://"), "uri: {uri}");
 
-    let parsed = parse_migration(&uri).expect("parse migration");
+    let parsed = parse_input(&uri).expect("parse migration").accounts;
     assert_eq!(parsed.len(), 2);
     assert_eq!(parsed[0].secret, "SELEXPAIRAAAAAAA");
     assert_eq!(parsed[1].secret, "SELEXPAIRBBBBBBB");
@@ -64,14 +65,14 @@ fn multi_selection_with_mixed_periods_is_rejected() {
     ];
     let result = build_selection_uri(&entries);
     match result {
-        Err(SelectionExportError::NonStandardPeriod {
+        Err(SelectionExportError::NonStandardCodes {
             offending_count,
             total,
         }) => {
             assert_eq!(offending_count, 1);
             assert_eq!(total, 2);
         }
-        other => panic!("expected NonStandardPeriod, got {other:?}"),
+        other => panic!("expected NonStandardCodes, got {other:?}"),
     }
 }
 
@@ -83,14 +84,14 @@ fn multi_selection_all_non_30s_is_rejected() {
     ];
     let result = build_selection_uri(&entries);
     match result {
-        Err(SelectionExportError::NonStandardPeriod {
+        Err(SelectionExportError::NonStandardCodes {
             offending_count,
             total,
         }) => {
             assert_eq!(offending_count, 2);
             assert_eq!(total, 2);
         }
-        other => panic!("expected NonStandardPeriod, got {other:?}"),
+        other => panic!("expected NonStandardCodes, got {other:?}"),
     }
 }
 
@@ -101,6 +102,16 @@ fn single_non_30s_entry_is_allowed_via_otpauth() {
     let e = entry("Custom:alice", "SELEXSOLOSIXTAAA", "SHA1", 6, 60);
     let uri = build_selection_uri(std::slice::from_ref(&e)).expect("ok");
     assert!(uri.starts_with("otpauth://totp/"));
-    let parsed = parse_input(&uri).expect("parse");
+    let parsed = parse_input(&uri).expect("parse").accounts.remove(0);
     assert_eq!(parsed.meta.period, Some(60));
+}
+
+#[test]
+fn a_seven_digit_code_is_not_turned_into_a_six_digit_one() {
+    // The migration format only knows 6 and 8 digits.
+    let entries = vec![
+        entry("GitHub:alice", "SELEXSEVENAAAAAA", "SHA1", 7, 30),
+        entry("GitLab:bob", "SELEXSEVENBBBBBB", "SHA1", 6, 30),
+    ];
+    assert!(build_selection_uri(&entries).is_err());
 }

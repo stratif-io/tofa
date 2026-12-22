@@ -11,7 +11,7 @@ curl -fsSL https://tofa.stratif.io/install.sh | sh
 Installs to `~/.local/bin/tofa`. To pin a specific version:
 
 ```bash
-VERSION=0.11.0 curl -fsSL https://tofa.stratif.io/install.sh | sh
+curl -fsSL https://tofa.stratif.io/install.sh | VERSION=0.12.2 sh
 ```
 
 ## Homebrew (macOS or Linux)
@@ -29,7 +29,7 @@ cargo install tofa
 
 ## From source
 
-`tofa` is written in Rust. Install [rustup](https://rustup.rs) (1.78 or newer),
+`tofa` is written in Rust. Install [rustup](https://rustup.rs) (1.89 or newer),
 then:
 
 ```bash

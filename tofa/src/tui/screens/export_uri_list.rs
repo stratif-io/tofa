@@ -9,8 +9,8 @@ use ratatui::{
 };
 
 /// Plain-text view of the otpauth:// URIs for the user's checked
-/// selection. Mouse capture is disabled by `run_app` while this screen
-/// is active, so the user can click-and-drag to select any URI text
+/// selection. Mouse capture is off while this screen is active (see
+/// `App::wants_mouse`), so the user can click-and-drag to select any URI text
 /// natively. `y` copies the whole list to the clipboard.
 pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
     f.render_widget(Block::default().style(Style::default().bg(theme::BG)), area);
@@ -70,7 +70,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
     // than the names — the closest TUI equivalent of a smaller font,
     // without resorting to terminal-specific escape sequences.
     let mut lines: Vec<Line> = Vec::new();
-    for (name, uri) in state.export_uri_list.iter() {
+    for (name, uri) in state.uris.iter() {
         lines.push(Line::from(Span::styled(
             name.clone(),
             Style::default()
@@ -78,7 +78,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
                 .add_modifier(Modifier::BOLD),
         )));
         lines.push(Line::from(Span::styled(
-            uri.clone(),
+            uri.as_str(),
             Style::default()
                 .fg(theme::TEXT_MUTED)
                 .add_modifier(Modifier::DIM),
@@ -87,7 +87,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
 
     f.render_widget(
         Paragraph::new(lines)
-            .scroll((state.export_uri_scroll, 0))
+            .scroll((state.uris_scroll, 0))
             .wrap(Wrap { trim: false }),
         chunks[2],
     );
@@ -109,6 +109,4 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
         .alignment(Alignment::Center),
         chunks[3],
     );
-
-    super::toast::render(f, area, state);
 }

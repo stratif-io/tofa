@@ -7,8 +7,14 @@ completion directory.
 **Synopsis**
 
 ```
-tofa completions
+tofa completions <SHELL>
 ```
+
+**Options**
+
+| Option | Description |
+|---|---|
+| `<SHELL>` | Shell that will read them |
 
 <!-- END auto:help -->
 

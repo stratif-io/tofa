@@ -35,18 +35,13 @@ detect_target() {
 # ── Resolve version ───────────────────────────────────────────────────────────
 resolve_version() {
   if [ -n "${VERSION:-}" ]; then
-    echo "$VERSION"
+    echo "${VERSION#v}"
     return
   fi
 
-  # Fetch latest release whose tag starts with "v" (excludes tofa-macos-* and tofa-core-*)
-  LATEST=$(curl -fsSL "https://api.github.com/repos/$REPO/releases" \
-    | grep '"tag_name"' \
-    | grep '"v[0-9]' \
-    | grep -v '"tofa-macos-' \
-    | grep -v '"tofa-core-' \
-    | head -1 \
-    | sed 's/.*"tag_name": *"v\([^"]*\)".*/\1/')
+  # The CLI is released as v1.2.3, next to the app (tofa-macos-v…) and the library (tofa-core-v…).
+  download "https://api.github.com/repos/$REPO/releases?per_page=100" "$TMPDIR/releases"
+  LATEST=$(sed -n 's/.*"tag_name": *"v\([0-9][^"]*\)".*/\1/p' "$TMPDIR/releases" | head -1)
 
   if [ -z "$LATEST" ]; then
     echo "Could not determine latest tofa version" >&2
@@ -98,6 +93,9 @@ verify_checksum() {
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 main() {
+  TMPDIR="$(mktemp -d)"
+  trap 'rm -rf "$TMPDIR"' EXIT
+
   TARGET="$(detect_target)"
   VERSION="$(resolve_version)"
   if [ -z "$VERSION" ]; then
@@ -106,10 +104,7 @@ main() {
   fi
   TAG="v${VERSION}"
   ARCHIVE_NAME="${BIN_NAME}-${VERSION}-${TARGET}.tar.gz"
-  BASE_URL="https://github.com/$REPO/releases/download/$TAG"
-
-  TMPDIR="$(mktemp -d)"
-  trap 'rm -rf "$TMPDIR"' EXIT
+  BASE_URL="${DOWNLOAD_URL:-https://github.com/$REPO/releases/download/$TAG}"
 
   echo "Installing tofa $VERSION for $TARGET..."
 
@@ -146,7 +141,7 @@ main() {
       echo ""
       echo "NOTE: $INSTALL_DIR is not in your PATH."
       echo "Add this to your shell profile (~/.bashrc, ~/.zshrc, etc.):"
-      echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+      echo "  export PATH=\"$INSTALL_DIR:\$PATH\""
       ;;
   esac
 }

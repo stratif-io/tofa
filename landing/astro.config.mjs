@@ -9,4 +9,5 @@ export default defineConfig({
     sitemap(),
   ],
   build: { format: 'directory' },
+  compressHTML: true, // The default drops the space between two tags on separate lines.
 });

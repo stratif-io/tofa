@@ -5,22 +5,19 @@ single accounts, Google Authenticator migration QRs, or a printout
 showing many at once. A spinner reports per-pass progress while the
 scanner runs.
 
-> **Experimental.** Real-world Retina captures of dense backup
-> printouts can occasionally miss a QR that lands at the edge of the
-> detector's threshold (typically 0–1 out of ~10). If a code is
-> missing, rerun the scan or import that one separately via
-> `tofa import <file>`. The CLI prints this caveat on every run.
+> A code can be missed on a screen that shows many small ones. Zoom in on it and
+> scan again: accounts that are in the vault already are not added twice.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa scan [FLAGS]
+tofa scan [OPTIONS]
 ```
 
-**Flags**
+**Options**
 
-| Flag | Description |
+| Option | Description |
 |---|---|
 | `--name <NAME>` | Override the account name (only applied when exactly one entry is found) |
 
@@ -32,12 +29,9 @@ Show a TOTP QR somewhere on screen (browser, password manager, etc.), then:
 
 ```console
 $ tofa scan
-⚠  Experimental — screen scan may miss QR codes at the edge of rqrr's
-   detection threshold. If a code is missing, rerun the scan or import
-   that one separately.
-⠹ screen 1/2 • pass @ 3840px • 7 found
-Passphrase: ********
-Imported 11 account(s) from 2 screen(s).
+Passphrase:
+Imported 11 account(s).
+If a QR code is missing, zoom in on it and scan again.
 ```
 
 Override the account name (only applied when the scan yields exactly
@@ -45,8 +39,10 @@ one entry):
 
 ```console
 $ tofa scan --name "GitHub:work"
-Passphrase: ********
-Imported 1 account(s) from 1 screen(s).
+Passphrase:
+Imported 1 account(s).
+482 913  (21s)
+If a QR code is missing, zoom in on it and scan again.
 ```
 
 Re-running the scan with QRs already in the vault — duplicates are
@@ -55,7 +51,8 @@ counted and skipped, so it's safe to retry:
 ```console
 $ tofa scan
 ...
-Imported 0 account(s) from 1 screen(s) (3 duplicate(s) skipped).
+Imported 0 account(s). Skipped 3 duplicate(s).
+...
 ```
 
 ## How it works
@@ -79,12 +76,8 @@ Imported 0 account(s) from 1 screen(s) (3 duplicate(s) skipped).
   scan returns nothing.
 - Linux requires one of `grim` (Wayland), `scrot` (X11), or
   `gnome-screenshot` (single-display fallback) on `$PATH`.
-- All visible QRs are imported. Migration QRs are expanded into their
-  constituent accounts; vCards / URLs / other QR payloads are silently
-  ignored.
-- Accounts already in the vault are deduped on (name, secret) and
-  reported as `N duplicate(s) skipped` — re-running a scan never
-  creates duplicate rows.
+- Every QR code on screen is read. The ones that are not about 2FA are ignored.
+- The pictures of your screens are deleted as soon as they have been read.
 
 ## See also
 

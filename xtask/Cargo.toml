@@ -13,7 +13,9 @@ name = "xtask"
 path = "src/lib.rs"
 
 [dependencies]
-tofa = { path = "../tofa" }
+# Under another name, so that release-please does not release this package each
+# time it releases the CLI.
+tofa-cli = { package = "tofa", path = "../tofa" }
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 

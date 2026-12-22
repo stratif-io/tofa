@@ -1,3 +1,4 @@
+use super::parts::tail;
 use crate::theme::palette as theme;
 use crate::tui::state::AppState;
 use ratatui::{
@@ -59,15 +60,9 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
         .split(inner);
 
     let path_str = state.fp_path.to_string_lossy();
-    let max_w = chunks[0].width as usize;
-    let truncated = if path_str.len() > max_w {
-        format!("…{}", &path_str[path_str.len() - max_w + 1..])
-    } else {
-        path_str.to_string()
-    };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            truncated,
+            tail(&path_str, usize::from(chunks[0].width)),
             Style::default().fg(theme::TEXT_MUTED),
         ))),
         chunks[0],

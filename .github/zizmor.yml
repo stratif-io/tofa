@@ -1,0 +1,4 @@
+rules:
+  # `$/…` in place of `./…`: actionlint cannot read it yet (rhysd/actionlint#760).
+  self-repository:
+    disable: true

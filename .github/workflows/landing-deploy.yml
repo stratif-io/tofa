@@ -1,17 +1,15 @@
 name: Landing · deploy
 
+# Puts tofa.stratif.io online. To go back to an earlier version, see landing/DEPLOY.md.
 on:
   push:
     branches: [main]
     paths:
       - 'landing/**'
-      - 'scripts/install.sh'
-      - '.github/workflows/landing-deploy.yml'
+      - '.github/workflows/landing*.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: landing-deploy
@@ -19,36 +17,43 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/stratif-io/tofa-landing
-  SSH_HOST: ns3150446.ip-51-83-100.eu
-  SSH_USER: ubuntu
+  SERVER: ubuntu@ns3150446.ip-51-83-100.eu
+  # Asking the server for its key at each deployment would trust whoever answers.
+  SERVER_KEY: ns3150446.ip-51-83-100.eu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/BuZcpaKveqT1CUv1/QDGUPgKTp3Z5E6wApp5EzdFj
 
 jobs:
-  build-and-push:
-    name: Build & push image
+  checks:
+    name: Checks
+    if: github.repository == 'stratif-io/tofa'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/landing.yml
+
+  image:
+    name: Build the image
+    needs: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: OVH-PROD
-    outputs:
-      image_tag: ${{ steps.meta.outputs.tag }}
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v4
-
-      - id: meta
-        run: echo "tag=$(echo ${{ github.sha }} | cut -c1-7)" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/build-push-action@v5
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ./landing
+          context: landing
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
           build-args: |
             PUBLIC_UMAMI_WEBSITE_ID=${{ secrets.TOFA_UMAMI_WEBSITE_ID }}
@@ -56,41 +61,38 @@ jobs:
           cache-to: type=gha,mode=max,scope=landing
 
   deploy:
-    name: Pull & run on OVH
-    needs: build-and-push
+    name: Put it online
+    needs: image
     runs-on: ubuntu-latest
-    environment: OVH-PROD
+    timeout-minutes: 45
+    environment:
+      name: OVH-PROD
+      url: https://tofa.stratif.io
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - uses: webfactory/ssh-agent@v0.9.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ssh-private-key: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
-
-      - name: Trust OVH host key
+          persist-credentials: false
+      # The first release that has this file may still be on its way.
+      - name: Wait until the download button has something to give
+        run: |
+          curl -fsSLI --retry 60 --retry-delay 30 --retry-all-errors -o /dev/null \
+            https://github.com/stratif-io/tofa/releases/latest/download/Tofa.dmg
+      - name: Replace the site
+        env:
+          SSH_KEY: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
+          REGISTRY_TOKEN: ${{ github.token }}
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H "${SSH_HOST}" >> ~/.ssh/known_hosts
+          echo "$SERVER_KEY" >> ~/.ssh/known_hosts
+          eval "$(ssh-agent)" > /dev/null
+          ssh-add -q - <<< "$SSH_KEY"
 
-      - name: Pull image and (re)run tofa-landing
-        env:
-          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ssh "${SSH_USER}@${SSH_HOST}" bash -s << REMOTE
-          set -euo pipefail
-          IMAGE="${IMAGE}:${IMAGE_TAG}"
-          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
-          docker pull "\$IMAGE"
-          docker rm -f tofa-landing 2>/dev/null || true
-          docker run -d \\
-            --name tofa-landing \\
-            --network stratifio-net \\
-            --restart unless-stopped \\
-            "\$IMAGE"
-          docker logout ghcr.io
-          docker image prune -af
-          REMOTE
-
-      - name: Smoke-check container
-        run: |
-          ssh "${SSH_USER}@${SSH_HOST}" 'docker exec tofa-landing wget -q --spider http://127.0.0.1/index.html && echo "✓ tofa-landing is serving"'
+          ssh "$SERVER" docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
+          ssh "$SERVER" docker pull --quiet "$IMAGE:$GITHUB_SHA"
+          ssh "$SERVER" docker logout ghcr.io
+          ssh "$SERVER" bash -s -- "$IMAGE:$GITHUB_SHA" < landing/scripts/replace-site.sh
+      - name: See it as visitors do
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null https://tofa.stratif.io/

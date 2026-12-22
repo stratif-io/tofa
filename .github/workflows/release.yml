@@ -1,337 +1,382 @@
 name: Release
 
+# Merging into `main` is all it takes to ship. This checks `main`, gives a version to what
+# changed, builds it and publishes it.
+#
+# A release stays a draft until everything it needs is there. When a run fails half-way,
+# the next one, or "Run workflow", picks up the drafts of the current versions.
 on:
   push:
-    tags:
-      - 'v[0-9]*'          # CLI release:  v1.2.3
-      - 'tofa-macos-v[0-9]*' # App release: tofa-macos-v1.2.3
-  # Manual escape hatch: dispatch on an existing tag to re-run the build,
-  # e.g. `gh workflow run release.yml --ref tofa-macos-v0.4.0`. github.ref_name
-  # is set from the chosen ref, so the per-job startsWith() conditions still
-  # route CLI vs macOS-app builds correctly.
+    branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
+
+# One delivery at a time. Of the pushes that wait for it, only the newest runs: it has the others.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
+  GH_REPO: ${{ github.repository }}
+
+defaults:
+  run:
+    shell: bash # Which also fails when the first command of a pipe fails.
 
 jobs:
-  # ── CLI binaries ────────────────────────────────────────────────────────────
-  build-cli:
-    name: Build CLI (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'v')
-    runs-on: ${{ matrix.os }}
+  checks:
+    name: Checks
+    if: github.repository == 'stratif-io/tofa' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    name: Version what changed
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Tags and drafts.
+      issues: write # The labels of the pull request.
+      pull-requests: write
+      statuses: write
+    outputs:
+      cli: ${{ steps.drafts.outputs.cli }}
+      app: ${{ steps.drafts.outputs.app }}
+      library: ${{ steps.drafts.outputs.library }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Leave it to the next run if somebody has pushed since
+        id: main
+        run: |
+          newer="$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" \
+            --jq '[.commits[] | select(.author.login != "github-actions[bot]")] | length')"
+          echo "newer=$newer" >> "$GITHUB_OUTPUT"
+
+      - name: Propose the new versions
+        id: propose
+        if: steps.main.outputs.newer == '0'
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+      # The pull request holds nothing but versions and changelogs, on top of what has just
+      # been checked. GitHub runs no workflow on a pull request that a workflow has opened,
+      # so the check that `main` requires has to be given here.
+      - name: Accept them
+        id: accept
+        if: steps.propose.outputs.pr
+        env:
+          NUMBER: ${{ fromJSON(steps.propose.outputs.pr || '{}').number }}
+          HOLD: ${{ vars.HOLD_RELEASES }}
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            head="$(gh pr view "$NUMBER" --json headRefOid --jq .headRefOid)"
+            gh api "repos/$GH_REPO/statuses/$head" --silent -f state=success -f context=CI \
+              -f description='Checked on main' \
+              -f target_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+            if [ "$HOLD" = true ]; then
+              echo "::notice::HOLD_RELEASES is on. Merge #$NUMBER to release."
+              exit 0
+            fi
+            if gh pr merge "$NUMBER" --repo "$GH_REPO" --squash --delete-branch --match-head-commit "$head"; then
+              echo merged=true >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10 # GitHub takes a moment to work out that a new pull request can be merged.
+          done
+          exit 1
+
+      - name: Tag them, with a draft of each release
+        if: steps.accept.outputs.merged
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          skip-github-pull-request: true
+
+      - name: Find the current versions that are not published yet
+        id: drafts
+        if: steps.main.outputs.newer == '0'
+        run: |
+          versions="$(gh api "repos/$GH_REPO/contents/.release-please-manifest.json?ref=main" \
+            -H 'Accept: application/vnd.github.raw+json')"
+          find_draft() { # <output> <prefix of the tag> <package>
+            tag="$2$(jq -er --arg package "$3" '.[$package]' <<< "$versions")"
+            draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+            if [ "$draft" = true ]; then echo "$1=$tag" | tee -a "$GITHUB_OUTPUT"; fi
+          }
+          find_draft cli v tofa
+          find_draft app tofa-macos-v tofa-app/src-tauri
+          find_draft library tofa-core-v tofa-core
+
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: version
+    if: needs.version.outputs.cli
     strategy:
       matrix:
         include:
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            use_cross: false
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            use_cross: false
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            use_cross: true
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-musl
-            use_cross: true
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
+          ref: ${{ needs.version.outputs.cli }}
+          persist-credentials: false
+      - uses: ./.github/actions/cli
         with:
-          key: ${{ matrix.target }}
-
-      - name: Validate cargo (guard against rustup-init cache poison)
-        if: "!matrix.use_cross"
-        run: |
-          if ! cargo --version 2>&1 | grep -q '^cargo'; then
-            echo "cargo shim is rustup-init — adding toolchain bin to PATH"
-            TOOLCHAIN=$(rustup show active-toolchain | awk '{print $1}')
-            echo "$HOME/.rustup/toolchains/$TOOLCHAIN/bin" >> "$GITHUB_PATH"
-          fi
-
-      - name: Install cross
-        if: matrix.use_cross
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cross
-
-      - name: Install binutils (aarch64 Linux)
-        if: matrix.target == 'aarch64-unknown-linux-musl'
-        run: sudo apt-get install -y binutils-aarch64-linux-gnu
-
-      - name: Build
-        run: |
-          if [ "${{ matrix.use_cross }}" = "true" ]; then
-            cross build --release --target ${{ matrix.target }} -p tofa
-          else
-            cargo build --release --target ${{ matrix.target }} -p tofa
-          fi
-          case "${{ matrix.target }}" in
-            aarch64-*-linux-*)
-              aarch64-linux-gnu-strip target/${{ matrix.target }}/release/tofa 2>/dev/null || true ;;
-            *)
-              strip target/${{ matrix.target }}/release/tofa 2>/dev/null || true ;;
-          esac
-
-      - name: Package
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ARCHIVE="tofa-${VERSION}-${{ matrix.target }}.tar.gz"
-          mkdir -p _package
-          cp target/${{ matrix.target }}/release/tofa _package/tofa
-          tar czf "$ARCHIVE" -C _package tofa
-          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
-
-      - uses: actions/upload-artifact@v4
+          target: ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-${{ matrix.target }}
-          path: ${{ env.ARCHIVE }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
-  # ── macOS app (universal DMG) ───────────────────────────────────────────────
-  build-app:
-    name: Build macOS App
-    if: startsWith(github.ref_name, 'tofa-macos-v') || startsWith(github.ref_name, 'v')
-    runs-on: macos-latest
+  # Before the release of the CLI: what crates.io has received cannot be taken back, so a
+  # failure here leaves a draft that the next run completes.
+  crates:
+    name: crates.io
+    needs: [version, cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.cli }}
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+        with:
+          cache: checks-linux
+      - name: Find the crates that it does not have yet
+        id: missing
+        run: |
+          crates=
+          for crate in tofa-core tofa; do
+            version="$(cargo metadata --no-deps --format-version 1 \
+              | jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .version')"
+            if ! curl -fsSL "https://index.crates.io/to/fa/$crate" \
+              | jq -e --arg version "$version" 'select(.vers == $version)' > /dev/null; then
+              crates="$crates -p $crate"
+            fi
+          done
+          echo "crates=$crates" | tee -a "$GITHUB_OUTPUT"
+      # Apart from the next step, so that no build script sees the token.
+      - name: Build them from what it would receive
+        if: steps.missing.outputs.crates
+        env:
+          CRATES: ${{ steps.missing.outputs.crates }}
+        run: xargs cargo package --locked <<< "$CRATES"
+      - name: Publish them
+        if: steps.missing.outputs.crates
+        env:
+          CRATES: ${{ steps.missing.outputs.crates }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: xargs cargo publish --locked --no-verify <<< "$CRATES"
 
-      - uses: dtolnay/rust-toolchain@stable
+  publish-cli:
+    name: Publish the CLI
+    needs: [version, cli, crates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.cli }}
+      LIBRARY: ${{ needs.version.outputs.library }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release upload "$TAG" --clobber -- *.tar.gz SHA256SUMS
+          # "Latest" is where the installed apps look for their updates: it stays the app's.
+          # The CLI comes last: as long as it is a draft, the next run does all this again.
+          for tag in $LIBRARY "$TAG"; do
+            gh release edit "$tag" --draft=false --latest=false
+          done
+      - name: Tell Homebrew
+        env:
+          GH_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
+        run: |
+          version="${TAG#v}"
+          sum() { grep -F "tofa-$version-$1.tar.gz" SHA256SUMS | cut -d ' ' -f 1; }
+          gh api repos/stratif-io/homebrew-tofa/dispatches -f event_type=new-cli-release \
+            -f "client_payload[version]=$version" \
+            -f "client_payload[sha_mac_arm]=$(sum aarch64-apple-darwin)" \
+            -f "client_payload[sha_mac_x86]=$(sum x86_64-apple-darwin)" \
+            -f "client_payload[sha_linux_arm]=$(sum aarch64-unknown-linux-musl)" \
+            -f "client_payload[sha_linux_x86]=$(sum x86_64-unknown-linux-musl)"
+
+  try-cli:
+    name: Install the published CLI (${{ matrix.os }})
+    needs: [version, publish-cli]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install expect
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -qq expect
+      - name: Install and drive
+        env:
+          VERSION: ${{ needs.version.outputs.cli }}
+        run: |
+          curl -fsSL https://tofa.stratif.io/install.sh | sh
+          scripts/smoke-test.sh ~/.local/bin/tofa
+
+  app:
+    name: App
+    needs: version
+    if: needs.version.outputs.app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tofa-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.app }}
+          persist-credentials: false
+      - uses: ./.github/actions/rust
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
+          cache: app
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          key: tauri-universal
-
-      - name: Cache Tauri CLI
-        id: cache-tauri-cli
-        uses: actions/cache@v4
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tofa-app/package-lock.json
+      - run: npm ci
+      - run: npx tauri build --ci --target universal-apple-darwin --no-bundle -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ~/.cargo/bin/cargo-tauri
-          key: tauri-cli-${{ runner.os }}-v2
+          name: app
+          path: target/universal-apple-darwin/release/Tofa
+          if-no-files-found: error
 
-      - name: Install Tauri CLI
-        if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
-        run: cargo install tauri-cli --version "^2" --locked
-
-      - name: Install create-dmg
-        run: brew install create-dmg
-
-      - name: Verify Tauri signing secrets are present
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not set"
-            exit 1
-          fi
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY_PASSWORD secret is not set"
-            exit 1
-          fi
-
-      - name: Build universal app (app + updater)
+  # On a machine of its own: the key that installed apps trust never meets the code of the
+  # hundreds of dependencies that run while the app compiles.
+  publish-app:
+    name: Sign and publish the app
+    needs: [version, app]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.app }}
+      BUNDLE: target/universal-apple-darwin/release/bundle/macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.app }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: target/universal-apple-darwin/release
+      - run: npm ci --ignore-scripts
+        working-directory: tofa-app
+      - run: brew install create-dmg
+      - name: Sign
         working-directory: tofa-app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: cargo tauri build --target universal-apple-darwin --bundles app
-
-      - name: Create custom DMG
         run: |
-          VERSION="${GITHUB_REF_NAME#tofa-macos-v}"
-          VERSION="${VERSION#v}"
-          APP=$(find target/universal-apple-darwin/release/bundle/macos -name "*.app" | head -1)
-          DMG_FILE="tofa-app-${VERSION}.dmg"
-          # Window matches the PNG (1320x800). Finder enlarges the window to
-          # fit the background when the PNG exceeds --window-size, ignoring
-          # the configured icon coordinates relative to the smaller window.
-          # Icon centres land in the platforms drawn at PNG (320,420) and
-          # (1000,420). Icon size 160 keeps icons proportional in the wider
-          # canvas while still fitting inside the 260x320 platforms.
+          chmod +x ../target/universal-apple-darwin/release/Tofa
+          npx tauri bundle --ci --target universal-apple-darwin --bundles app 2>&1 | tee ../bundle.log
+          # Tauri only warns about it, but every installed app would refuse the update.
+          if grep -q 'does not match the public key' ../bundle.log; then exit 1; fi
+          codesign --verify --deep --strict "../$BUNDLE/Tofa.app"
+      - name: Start it
+        run: |
+          "$BUNDLE/Tofa.app/Contents/MacOS/Tofa" &
+          sleep 10
+          kill "$!" # An error if it has stopped by itself.
+      # The size of the window is the size of the picture: Finder would make a smaller one
+      # grow, and the icons would miss the places drawn for them.
+      - name: Draw the disk image
+        run: |
           create-dmg \
-            --volname "Tofa" \
-            --volicon "tofa-app/src-tauri/icons/dmg_icon.icns" \
-            --background "tofa-app/packaging/dmg-background.png" \
+            --volname Tofa \
+            --volicon tofa-app/src-tauri/icons/dmg_icon.icns \
+            --background tofa-app/packaging/dmg-background.png \
             --window-size 1320 800 \
             --icon-size 160 \
-            --icon "Tofa.app" 320 420 \
+            --icon Tofa.app 320 420 \
             --app-drop-link 1000 420 \
-            --hide-extension "Tofa.app" \
+            --hide-extension Tofa.app \
             --no-internet-enable \
-            "$DMG_FILE" \
-            "$APP"
-          echo "DMG_FILE=$DMG_FILE" >> "$GITHUB_ENV"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-dmg
-          path: ${{ env.DMG_FILE }}
-
-      - name: Generate latest.json updater manifest
+            Tofa.dmg "$BUNDLE/Tofa.app"
+      - name: Describe the update to the installed apps
         run: |
-          VERSION="${GITHUB_REF_NAME#tofa-macos-v}"
-          VERSION="${VERSION#v}"
-          BUNDLE_DIR=target/universal-apple-darwin/release/bundle/macos
-          SIG=$(cat "$BUNDLE_DIR/Tofa.app.tar.gz.sig")
-          URL="https://github.com/stratif-io/tofa/releases/download/${GITHUB_REF_NAME}/Tofa.app.tar.gz"
-          PUB_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          cat > "$BUNDLE_DIR/latest.json" <<EOF
-          {
-            "version": "$VERSION",
-            "notes": "Tofa $VERSION",
-            "pub_date": "$PUB_DATE",
-            "platforms": {
-              "darwin-aarch64": { "signature": "$SIG", "url": "$URL" },
-              "darwin-x86_64":  { "signature": "$SIG", "url": "$URL" }
-            }
-          }
-          EOF
-          cat "$BUNDLE_DIR/latest.json"
-
-      - name: Upload updater artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-updater
-          path: |
-            target/universal-apple-darwin/release/bundle/macos/Tofa.app.tar.gz
-            target/universal-apple-darwin/release/bundle/macos/Tofa.app.tar.gz.sig
-            target/universal-apple-darwin/release/bundle/macos/latest.json
-          if-no-files-found: error
-
-  # ── GitHub Release ──────────────────────────────────────────────────────────
-  release:
-    name: Publish Release
-    needs: [build-cli, build-app]
-    if: always() && (needs.build-cli.result == 'success' || needs.build-cli.result == 'skipped') && needs.build-app.result == 'success'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: Compute SHA256SUMS
-        run: |
-          cd artifacts
-          sha256sum * > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/*
-          generate_release_notes: true
-          prerelease: ${{ !startsWith(github.ref_name, 'tofa-macos-v') }}
-
-      - name: Dispatch Homebrew CLI formula update
-        if: startsWith(github.ref_name, 'v')
+          jq -n \
+            --arg version "${TAG#tofa-macos-v}" \
+            --arg url "https://github.com/$GH_REPO/releases/download/$TAG/Tofa.app.tar.gz" \
+            --rawfile signature "$BUNDLE/Tofa.app.tar.gz.sig" '
+              {signature: ($signature | rtrimstr("\n")), $url} as $mac
+              | {
+                  $version,
+                  notes: "Tofa \($version)",
+                  pub_date: (now | todate),
+                  platforms: {"darwin-aarch64": $mac, "darwin-x86_64": $mac}
+                }' | tee latest.json
+      - name: Publish
         env:
-          TAP_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [ -z "$TAP_TOKEN" ] && echo "TAP_DISPATCH_TOKEN not set, skipping" && exit 0
-          VERSION="${GITHUB_REF_NAME#v}"
-          SHA_MAC_ARM=$(grep "aarch64-apple-darwin" artifacts/SHA256SUMS | awk '{print $1}')
-          SHA_MAC_X86=$(grep "x86_64-apple-darwin" artifacts/SHA256SUMS | awk '{print $1}')
-          SHA_LINUX_ARM=$(grep "aarch64-unknown-linux-musl" artifacts/SHA256SUMS | awk '{print $1}')
-          SHA_LINUX_X86=$(grep "x86_64-unknown-linux-musl" artifacts/SHA256SUMS | awk '{print $1}')
-          curl -s -X POST \
-            -H "Authorization: Bearer $TAP_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/stratif-io/homebrew-tofa/dispatches \
-            -d "{
-              \"event_type\": \"new-cli-release\",
-              \"client_payload\": {
-                \"version\": \"$VERSION\",
-                \"sha_mac_arm\": \"$SHA_MAC_ARM\",
-                \"sha_mac_x86\": \"$SHA_MAC_X86\",
-                \"sha_linux_arm\": \"$SHA_LINUX_ARM\",
-                \"sha_linux_x86\": \"$SHA_LINUX_X86\"
-              }
-            }"
-
-      - name: Dispatch Homebrew app cask update
-        if: startsWith(github.ref_name, 'tofa-macos-v')
+          mkdir release
+          mv Tofa.dmg latest.json "$BUNDLE"/Tofa.app.tar.gz* release
+          cd release
+          # Homebrew asks for the version in the name. The site links to a name that never changes.
+          cp Tofa.dmg "tofa-app-${TAG#tofa-macos-v}.dmg"
+          shasum -a 256 -- * > ../SHA256SUMS
+          gh release upload "$TAG" --clobber -- * ../SHA256SUMS
+          gh release edit "$TAG" --draft=false --latest
+      - name: Tell Homebrew
         env:
-          TAP_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
         run: |
-          [ -z "$TAP_TOKEN" ] && echo "TAP_DISPATCH_TOKEN not set, skipping" && exit 0
-          VERSION="${GITHUB_REF_NAME#tofa-macos-v}"
-          SHA_DMG=$(grep "\.dmg" artifacts/SHA256SUMS | awk '{print $1}')
-          curl -s -X POST \
-            -H "Authorization: Bearer $TAP_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/stratif-io/homebrew-tofa/dispatches \
-            -d "{
-              \"event_type\": \"new-app-release\",
-              \"client_payload\": {
-                \"version\": \"$VERSION\",
-                \"sha_dmg\": \"$SHA_DMG\"
-              }
-            }"
-
-  # ── Post-release install.sh smoke test ─────────────────────────────────────
-  release-install-test:
-    name: Release install smoke test (${{ matrix.os }})
-    if: startsWith(github.ref_name, 'v')
-    needs: [release]
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install expect (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y expect
-
-      - name: Run install.sh
+          gh api repos/stratif-io/homebrew-tofa/dispatches -f event_type=new-app-release \
+            -f "client_payload[version]=${TAG#tofa-macos-v}" \
+            -f "client_payload[sha_dmg]=$(shasum -a 256 release/Tofa.dmg | cut -d ' ' -f 1)"
+      - name: See the update as the installed apps do
+        timeout-minutes: 5
         run: |
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          VERSION="${GITHUB_REF_NAME#v}" sh scripts/install.sh
-
-      - name: Smoke test
-        run: |
-          tofa --version
-          tofa --help
-          # list must fail — no vault yet
-          if tofa list 2>/dev/null; then
-            echo "ERROR: tofa list should have failed before init" >&2
-            exit 1
-          fi
-          VAULT_DIR="$(mktemp -d)"
-          export TOFA_VAULT="$VAULT_DIR/vault"
-          expect -c "
-            spawn tofa init
-            expect \"Passphrase:\"
-            send \"testpass\r\"
-            expect \"Confirm\"
-            send \"testpass\r\"
-            expect eof
-          "
-          expect -c "
-            spawn tofa add --name Test --secret JBSWY3DPEHPK3PXP
-            expect \"Passphrase:\"
-            send \"testpass\r\"
-            expect eof
-          "
-          expect -c "
-            spawn tofa list
-            expect \"Passphrase:\"
-            send \"testpass\r\"
-            expect \"Test\"
-            expect eof
-          "
-          echo "Smoke test passed."
+          until curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" \
+            | jq -e --arg version "${TAG#tofa-macos-v}" '.version == $version'; do
+            sleep 5
+          done

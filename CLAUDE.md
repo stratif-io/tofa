@@ -46,16 +46,10 @@ All feature work is done in **git worktrees** managed by the `superpowers:using-
 
 ## Releases
 
-release-please manages **`tofa`**, **`tofa-core`**, and **`tofa-macos`** (`tofa-app/src-tauri`). Each is an independent package — no `linked-versions` grouping (that caused empty release PR loops).
+**Merging into `main` ships**: there is no other branch, and no manual step. `release.yml` checks `main`, lets release-please version what changed, merges its pull request by itself, then builds and publishes. [`CONTRIBUTING.md`](./CONTRIBUTING.md) says how to hold a release and how to complete one that failed.
 
-- `tofa` tags as `vX.Y.Z` (no component prefix) — matches what `release.yml` and `publish-crates.yml` expect
+release-please manages **`tofa`**, **`tofa-core`**, and **`tofa-macos`** (`tofa-app/src-tauri`). Each is an independent package — no `linked-versions` grouping (that caused empty release PR loops). Its `cargo-workspace` plugin updates the `tofa-core` dependency of the other two, and releases them with it.
+
+- `tofa` tags as `vX.Y.Z` (no component prefix) — `install.sh` looks for it. Its `package-name` is empty for that reason: with any other one, release-please merges a release of `tofa` alone, then tags nothing
 - `tofa-core` tags as `tofa-core-vX.Y.Z`
-- `tofa-macos` tags as `tofa-macos-vX.Y.Z`
-
-### When `tofa-core` bumps
-
-release-please does not update the `tofa-core` dep constraint in `tofa/Cargo.toml`. After a `tofa-core` release lands, bump it manually:
-
-```
-tofa-core = { path = "../tofa-core", version = "X.Y.Z" }
-```
+- `tofa-macos` tags as `tofa-macos-vX.Y.Z` — its release must stay the "latest" of GitHub: the installed apps look for their updates there

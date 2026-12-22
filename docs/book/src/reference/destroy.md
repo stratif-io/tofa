@@ -15,27 +15,26 @@ tofa destroy
 
 ```console
 $ tofa destroy
-This will permanently delete /Users/you/Library/Application Support/tofa/vault.enc.
-Type "destroy" to confirm: destroy
-✓ vault destroyed
+Passphrase:
+Destroy vault at /Users/you/Library/Application Support/tofa/vault.enc? [y/N] y
+Vault destroyed.
 ```
 
-Anything other than the literal word `destroy` aborts:
+Anything but `y` leaves it alone:
 
 ```console
 $ tofa destroy
-Type "destroy" to confirm: yes
+Passphrase:
+Destroy vault at /Users/you/Library/Application Support/tofa/vault.enc? [y/N]
 Aborted.
 ```
 
 ## Notes
 
-- Irreversible. There is no encrypted backup, no soft-delete, no trash.
-- The file is removed with a normal `unlink`. If you want to wipe the
-  underlying blocks too, run `shred -u` (Linux) or `rm -P` (macOS) on the
-  vault path before calling `destroy`.
+- There is no backup, no trash and no way back. Make sure that you can still
+  sign in everywhere without these codes.
 
 ## See also
 
-- **[`tofa init`](./init.md)** — start fresh after destroy.
-- **[`tofa rekey`](./rekey.md)** — change passphrase without losing data.
+- **[`tofa export`](./export.md)** — keep a copy first.
+- **[`tofa rekey`](./rekey.md)** — change the passphrase and keep the accounts.

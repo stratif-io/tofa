@@ -1,30 +1,36 @@
-use base64::{
-    engine::general_purpose::{STANDARD as B64, URL_SAFE, URL_SAFE_NO_PAD},
-    Engine as _,
-};
-use data_encoding::BASE32_NOPAD;
-use qrcode::{Color as QrColor, EcLevel, QrCode};
+use crate::percent;
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use qrcode::{types::QrError as EncodeError, Color as QrColor, EcLevel, QrCode};
 use thiserror::Error;
+use zeroize::Zeroize;
 
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum QrError {
     #[error("could not read image file: {0}")]
     ImageLoad(String),
+    #[error("could not write image file: {0}")]
+    ImageSave(String),
     #[error("no QR code found in image")]
     NoQrFound,
-    #[error("QR code does not contain a valid otpauth:// URI")]
-    InvalidQrContent,
-    #[error("missing 'secret' parameter in otpauth:// URI")]
-    MissingSecret,
-    #[error("input is not a valid Base32 secret, otpauth:// URI, or image path")]
-    UnrecognizedInput,
-    #[error("could not decode Google Authenticator migration payload")]
-    MigrationDecode,
+    #[error("\"{0}\" has a secret that is not valid Base32")]
+    InvalidSecret(String),
+    #[error("this is too much for one QR code")]
+    TooMuchData,
     #[error("could not generate QR code: {0}")]
     QrGenerate(String),
 }
 
-#[derive(Debug, Clone, Default)]
+impl From<EncodeError> for QrError {
+    fn from(error: EncodeError) -> Self {
+        match error {
+            EncodeError::DataTooLong => Self::TooMuchData,
+            other => Self::QrGenerate(other.to_string()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OtpMeta {
     pub issuer: Option<String>,
     pub account: Option<String>,
@@ -57,10 +63,25 @@ impl OtpMeta {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OtpSecret {
     pub secret: String,
     pub meta: OtpMeta,
+}
+
+impl Drop for OtpSecret {
+    fn drop(&mut self) {
+        self.secret.zeroize();
+    }
+}
+
+impl std::fmt::Debug for OtpSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OtpSecret")
+            .field("secret", &"[hidden]")
+            .field("meta", &self.meta)
+            .finish()
+    }
 }
 
 impl OtpSecret {
@@ -70,18 +91,23 @@ impl OtpSecret {
     /// app, drag-drop, file picker, paste — funnels through this so
     /// the defaults can't drift between platforms. The resulting
     /// entry's `id` is left blank; `Vault::add_entry*` generates it.
-    pub fn into_vault_entry(self, name: String, created_at: String) -> crate::store::VaultEntry {
+    pub fn into_vault_entry(
+        mut self,
+        name: String,
+        created_at: String,
+    ) -> crate::store::VaultEntry {
         use crate::store::{DEFAULT_ALGORITHM, DEFAULT_DIGITS, DEFAULT_PERIOD};
         crate::store::VaultEntry {
             id: String::new(),
             name,
-            secret: self.secret,
+            secret: std::mem::take(&mut self.secret),
             created_at,
             period: self.meta.period.unwrap_or(DEFAULT_PERIOD),
             digits: self.meta.digits.unwrap_or(DEFAULT_DIGITS),
             algorithm: self
                 .meta
                 .algorithm
+                .take()
                 .unwrap_or_else(|| DEFAULT_ALGORITHM.to_string()),
         }
     }
@@ -101,302 +127,31 @@ pub struct MigrationAccount<'a> {
     pub digits: u8,
 }
 
-/// Parse a Google Authenticator `otpauth-migration://` URI.
-/// Returns all TOTP accounts found in the payload.
-pub fn parse_migration(uri: &str) -> Result<Vec<OtpSecret>, QrError> {
-    // Extract the `data` query parameter
-    let data_param = uri
-        .split('?')
-        .nth(1)
-        .and_then(|q| {
-            q.split('&')
-                .find(|p| p.starts_with("data="))
-                .map(|p| &p[5..])
-        })
-        .ok_or(QrError::MigrationDecode)?;
-
-    // Percent-decode then base64-decode
-    let decoded_str = percent_decode(data_param);
-    let b = decoded_str.as_bytes();
-    let proto_bytes = B64
-        .decode(b)
-        .or_else(|_| URL_SAFE.decode(b))
-        .or_else(|_| URL_SAFE_NO_PAD.decode(b))
-        .map_err(|_| QrError::MigrationDecode)?;
-
-    // Parse protobuf manually (MigrationPayload, field 1 = repeated OtpParameters)
-    let mut pos = 0;
-    let mut results = Vec::new();
-
-    while pos < proto_bytes.len() {
-        let tag = proto_decode_varint(&proto_bytes, &mut pos).ok_or(QrError::MigrationDecode)?;
-        let field_number = tag >> 3;
-        let wire_type = tag & 0x7;
-
-        match (field_number, wire_type) {
-            (1, 2) => {
-                // OtpParameters message
-                let msg =
-                    proto_decode_bytes(&proto_bytes, &mut pos).ok_or(QrError::MigrationDecode)?;
-                if let Some(otp) = parse_otp_parameters(msg) {
-                    results.push(otp);
-                }
-            }
-            (_, 0) => {
-                proto_decode_varint(&proto_bytes, &mut pos);
-            }
-            (_, 2) => {
-                proto_decode_bytes(&proto_bytes, &mut pos);
-            }
-            (_, 1) => {
-                if pos + 8 <= proto_bytes.len() {
-                    pos += 8;
-                } else {
-                    break;
-                }
-            }
-            (_, 5) => {
-                if pos + 4 <= proto_bytes.len() {
-                    pos += 4;
-                } else {
-                    break;
-                }
-            }
-            _ => break,
-        }
-    }
-
-    if results.is_empty() {
-        Err(QrError::MigrationDecode)
-    } else {
-        Ok(results)
-    }
-}
-
-fn parse_otp_parameters(data: &[u8]) -> Option<OtpSecret> {
-    let mut pos = 0;
-    let mut secret_bytes: Option<Vec<u8>> = None;
-    let mut name: Option<String> = None;
-    let mut issuer: Option<String> = None;
-    let mut algorithm: Option<String> = None;
-    let mut digits: Option<u8> = None;
-    let mut otp_type: u64 = 0;
-
-    while pos < data.len() {
-        let tag = proto_decode_varint(data, &mut pos)?;
-        let field_number = tag >> 3;
-        let wire_type = tag & 0x7;
-
-        match (field_number, wire_type) {
-            (1, 2) => {
-                secret_bytes = Some(proto_decode_bytes(data, &mut pos)?.to_vec());
-            }
-            (2, 2) => {
-                name =
-                    Some(String::from_utf8_lossy(proto_decode_bytes(data, &mut pos)?).into_owned());
-            }
-            (3, 2) => {
-                issuer =
-                    Some(String::from_utf8_lossy(proto_decode_bytes(data, &mut pos)?).into_owned());
-            }
-            (4, 0) => {
-                let algo_id = proto_decode_varint(data, &mut pos)?;
-                algorithm = Some(
-                    match algo_id {
-                        2 => "SHA256",
-                        3 => "SHA512",
-                        _ => "SHA1",
-                    }
-                    .to_string(),
-                );
-            }
-            (5, 0) => {
-                let d = proto_decode_varint(data, &mut pos)?;
-                digits = Some(if d == 2 { 8 } else { 6 });
-            }
-            (6, 0) => {
-                otp_type = proto_decode_varint(data, &mut pos)?;
-            }
-            (_, 0) => {
-                proto_decode_varint(data, &mut pos)?;
-            }
-            (_, 2) => {
-                proto_decode_bytes(data, &mut pos)?;
-            }
-            _ => break,
-        }
-    }
-
-    // Only handle TOTP (type 2); skip HOTP
-    if otp_type != 0 && otp_type != 2 {
-        return None;
-    }
-
-    let raw_secret = secret_bytes?;
-    let secret = base32_encode(&raw_secret);
-
-    // Derive account from name field ("issuer:account" or just "account")
-    let (resolved_issuer, account) = match (&issuer, &name) {
-        (Some(i), Some(n)) => {
-            let acc = n
-                .strip_prefix(&format!("{i}:"))
-                .unwrap_or(n)
-                .trim()
-                .to_string();
-            (Some(i.clone()), Some(acc))
-        }
-        (None, Some(n)) => {
-            if let Some((i, a)) = n.split_once(':') {
-                (Some(i.trim().to_string()), Some(a.trim().to_string()))
-            } else {
-                (None, Some(n.clone()))
-            }
-        }
-        _ => (issuer.clone(), None),
-    };
-
-    Some(OtpSecret {
-        secret,
-        meta: OtpMeta {
-            issuer: resolved_issuer,
-            account,
-            algorithm,
-            digits,
-            period: None,
-        },
-    })
-}
-
-fn base32_encode(data: &[u8]) -> String {
-    BASE32_NOPAD.encode(data)
-}
-
-fn proto_decode_varint(data: &[u8], pos: &mut usize) -> Option<u64> {
-    let mut result: u64 = 0;
-    let mut shift = 0u32;
-    loop {
-        let byte = *data.get(*pos)?;
-        *pos += 1;
-        result |= ((byte & 0x7F) as u64) << shift;
-        if byte & 0x80 == 0 {
-            break;
-        }
-        shift += 7;
-        if shift >= 64 {
-            return None;
-        }
-    }
-    Some(result)
-}
-
-fn proto_decode_bytes<'a>(data: &'a [u8], pos: &mut usize) -> Option<&'a [u8]> {
-    let len = proto_decode_varint(data, pos)? as usize;
-    let slice = data.get(*pos..*pos + len)?;
-    *pos += len;
-    Some(slice)
-}
-
-pub fn parse_input(input: &str) -> Result<OtpSecret, QrError> {
-    let trimmed = input.trim();
-
-    if trimmed.starts_with("otpauth://") {
-        return parse_uri(trimmed);
-    }
-
-    // Strip shell backslash-escapes (e.g. from terminal drag & drop: "path\ with\ spaces")
-    let unescaped = trimmed.replace("\\ ", " ");
-    let path = std::path::Path::new(unescaped.as_str());
-    if path.exists() {
-        return parse_qr_image(path);
-    }
-
-    let path = std::path::Path::new(trimmed);
-    if path.exists() {
-        return parse_qr_image(path);
-    }
-
-    if is_valid_base32(trimmed) {
-        return Ok(OtpSecret {
-            secret: trimmed.to_uppercase(),
-            meta: OtpMeta::default(),
-        });
-    }
-
-    Err(QrError::UnrecognizedInput)
-}
-
-pub(crate) fn parse_uri(uri: &str) -> Result<OtpSecret, QrError> {
-    // Format: otpauth://totp/LABEL?secret=SECRET&issuer=ISSUER&...
-    // LABEL may be "issuer:account" or just "account"
-    let after_scheme = uri.strip_prefix("otpauth://totp/").unwrap_or("");
-    let (raw_label, query) = match after_scheme.split_once('?') {
-        Some((l, q)) => (l, q),
-        None => (after_scheme, ""),
-    };
-
-    let label = percent_decode(raw_label);
-    let (label_issuer, label_account) = if let Some((a, b)) = label.split_once(':') {
-        (Some(a.trim().to_string()), Some(b.trim().to_string()))
-    } else if !label.is_empty() {
-        (None, Some(label.clone()))
-    } else {
-        (None, None)
-    };
-
-    let mut secret = None;
-    let mut issuer: Option<String> = None;
-    let mut algorithm: Option<String> = None;
-    let mut digits: Option<u8> = None;
-    let mut period: Option<u32> = None;
-
-    for param in query.split('&') {
-        let mut parts = param.splitn(2, '=');
-        let key = parts.next().unwrap_or("");
-        let val = percent_decode(parts.next().unwrap_or(""));
-        match key {
-            "secret" => secret = Some(val.to_uppercase()),
-            "issuer" => issuer = Some(val),
-            "algorithm" => algorithm = Some(val),
-            "digits" => digits = val.parse().ok(),
-            "period" => period = val.parse().ok(),
-            _ => {}
-        }
-    }
-
-    let secret = secret.ok_or(QrError::MissingSecret)?;
-    let resolved_issuer = issuer.or(label_issuer);
-    let resolved_account = label_account;
-
-    Ok(OtpSecret {
-        secret,
-        meta: OtpMeta {
-            issuer: resolved_issuer,
-            account: resolved_account,
-            algorithm,
-            digits,
-            period,
-        },
-    })
-}
-
 /// Builds a single-account `otpauth://totp/...` URI from a vault entry,
 /// preserving algorithm, digits, and period as query parameters. The label
 /// is `Issuer:account` (or just `account` when the entry name has no colon).
 /// All user-controlled fields are percent-encoded per RFC 3986 unreserved.
 pub fn build_otpauth_uri(entry: &crate::store::VaultEntry) -> String {
+    let secret = crate::secret::normalize(&entry.secret);
+    otpauth_uri(entry, secret.as_deref().unwrap_or(&entry.secret))
+}
+
+/// The same URI, fit for a screen: 16 bullets stand for the secret, whatever its
+/// length, which the TUI and the desktop app show until asked for more.
+pub fn build_masked_otpauth_uri(entry: &crate::store::VaultEntry) -> String {
+    otpauth_uri(entry, &"•".repeat(16))
+}
+
+fn otpauth_uri(entry: &crate::store::VaultEntry, secret: &str) -> String {
     let (issuer, account) = OtpMeta::split_name(&entry.name);
     let label = if issuer.is_empty() {
-        account.clone()
+        account
     } else {
         format!("{issuer}:{account}")
     };
-    let mut uri = format!(
-        "otpauth://totp/{}?secret={}",
-        percent_encode(&label),
-        entry.secret,
-    );
+    let mut uri = format!("otpauth://totp/{}?secret={secret}", percent::encode(&label));
     if !issuer.is_empty() {
-        uri.push_str(&format!("&issuer={}", percent_encode(&issuer)));
+        uri.push_str(&format!("&issuer={}", percent::encode(&issuer)));
     }
     uri.push_str(&format!("&algorithm={}", entry.algorithm));
     uri.push_str(&format!("&digits={}", entry.digits));
@@ -404,30 +159,17 @@ pub fn build_otpauth_uri(entry: &crate::store::VaultEntry) -> String {
     uri
 }
 
-fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for byte in s.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            b => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
-
 /// Why a selection couldn't be encoded as a single QR.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectionExportError {
     /// No entries selected.
     Empty,
-    /// Selection has multiple entries with non-30s periods. The Google
-    /// Authenticator migration QR (the only widely-supported multi-account
-    /// format) has no period field, so non-30s entries can't be combined
-    /// with others. Caller should either deselect the offending entries,
-    /// export them individually, or use a multi-otpauth list export.
-    NonStandardPeriod {
+    /// The Google Authenticator migration QR (the only widely-supported
+    /// multi-account format) has no field for the period and only knows codes
+    /// of 6 or 8 digits: anything else would come out as another account.
+    /// Caller should either deselect the offending entries, export them
+    /// individually, or use a multi-otpauth list export.
+    NonStandardCodes {
         offending_count: usize,
         total: usize,
     },
@@ -441,14 +183,14 @@ impl std::fmt::Display for SelectionExportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Empty => write!(f, "no entries selected"),
-            Self::NonStandardPeriod {
+            Self::NonStandardCodes {
                 offending_count,
                 total,
             } => write!(
                 f,
-                "{offending_count} of {total} selected entries use a non-30s period; \
-                 the Google Authenticator migration QR cannot include them. \
-                 Export those entries individually."
+                "{offending_count} of {total} selected entries do not use codes of 6 or 8 \
+                 digits that last 30s; the Google Authenticator migration QR cannot \
+                 include them. Export those entries individually."
             ),
             Self::EncodingFailed(msg) => write!(f, "QR encoding failed: {msg}"),
         }
@@ -457,24 +199,6 @@ impl std::fmt::Display for SelectionExportError {
 
 impl std::error::Error for SelectionExportError {}
 
-/// Replace the `secret` substring in an `otpauth://` URI with 16
-/// bullets, returning the result unchanged if the secret can't be
-/// found. Used by every detail-view surface (TUI fullscreen, desktop
-/// app's masked-URI command) so the bullet count is the same on every
-/// platform regardless of whether the secret is 16, 26, or 32 chars
-/// long. Centralising the rule means a future change (different
-/// length, different glyph) lands in one place.
-pub fn mask_otpauth_uri(uri: &str, secret: &str) -> String {
-    if !uri.contains(secret) {
-        return uri.to_string();
-    }
-    uri.replacen(secret, &"•".repeat(16), 1)
-}
-
-/// Build a plain-text URI list for the given entries — one
-/// `otpauth://totp/...` line per entry, no trailing newline. This is the
-/// inverse of `tofa_core::import::parse_text_uris` (Ente Auth's export
-/// format), so a vault → URI list → vault round trip preserves every
 /// Replace path-unsafe characters in a vault entry name so it can
 /// safely be a filename. Used by every QR-PNG export surface (CLI
 /// `tofa qr --multi`, desktop app print/zip flow) so they all produce
@@ -490,8 +214,11 @@ pub fn sanitize_filename(name: &str) -> String {
         .collect()
 }
 
-/// entry. Used by the CLI (`tofa export --format uris`), TUI (export
-/// screen "save as URI list"), and desktop app ("Save as URI list").
+/// Build a plain-text URI list for the given entries — one
+/// `otpauth://totp/...` line per entry, no trailing newline. This is the
+/// inverse of `tofa_core::import::parse_text`, so a vault → URI list →
+/// vault round trip preserves every entry. Used by the CLI (`tofa export
+/// --format uris`), the TUI and the desktop app ("Save as URI list").
 pub fn entries_to_uri_list(entries: &[crate::store::VaultEntry]) -> String {
     entries
         .iter()
@@ -504,9 +231,10 @@ pub fn entries_to_uri_list(entries: &[crate::store::VaultEntry]) -> String {
 /// shape:
 /// - **Empty selection** → `Err(Empty)`.
 /// - **Single entry** → `otpauth://...` (preserves all five fields).
-/// - **Multiple all-30s entries** → `otpauth-migration://...` (Google's
+/// - **Multiple standard entries** → `otpauth-migration://...` (Google's
 ///   migration format; preserves algorithm and digits, period is implicitly 30).
-/// - **Multiple entries containing any non-30s** → `Err(NonStandardPeriod)`.
+/// - **Multiple entries, any of which that format would alter** →
+///   `Err(NonStandardCodes)`.
 pub fn build_selection_uri(
     entries: &[crate::store::VaultEntry],
 ) -> Result<String, SelectionExportError> {
@@ -516,9 +244,10 @@ pub fn build_selection_uri(
     if entries.len() == 1 {
         return Ok(build_otpauth_uri(&entries[0]));
     }
-    let offending = entries.iter().filter(|e| e.period != 30).count();
+    let standard = |e: &&crate::store::VaultEntry| e.period == 30 && matches!(e.digits, 6 | 8);
+    let offending = entries.len() - entries.iter().filter(standard).count();
     if offending > 0 {
-        return Err(SelectionExportError::NonStandardPeriod {
+        return Err(SelectionExportError::NonStandardCodes {
             offending_count: offending,
             total: entries.len(),
         });
@@ -540,7 +269,7 @@ pub fn build_selection_uri(
 /// Builds a Google Authenticator `otpauth-migration://` URI from a list of
 /// accounts. Returns the URI string ready to encode into a QR code.
 ///
-/// Algorithm strings are mapped to the migration enum: `SHA1`/`SHA256`/`SHA512`/`MD5`
+/// Algorithm strings are mapped to the migration enum: `SHA1`/`SHA256`/`SHA512`
 /// (case-insensitive); unknown values fall back to SHA1. Digits accept 6 or 8;
 /// other values fall back to 6 — Google Authenticator migration only encodes
 /// those two. The migration protobuf has no period field, so any custom period
@@ -549,9 +278,8 @@ pub fn generate_migration_uri(accounts: &[MigrationAccount<'_>]) -> Result<Strin
     let mut payload: Vec<u8> = Vec::new();
 
     for account in accounts {
-        let secret_bytes = BASE32_NOPAD
-            .decode(account.secret_b32.trim_end_matches('=').as_bytes())
-            .map_err(|_| QrError::MigrationDecode)?;
+        let secret_bytes = crate::secret::decode(account.secret_b32)
+            .ok_or_else(|| QrError::InvalidSecret(account.name.to_string()))?;
 
         let mut otp: Vec<u8> = Vec::new();
         // field 1: secret bytes
@@ -645,9 +373,8 @@ pub fn generate_demo_migration_uri() -> Result<String, QrError> {
 
     let mut payload: Vec<u8> = Vec::new();
     for (name, issuer, secret_b32, algo, digits, otp_type) in accounts {
-        let secret_bytes = BASE32_NOPAD
-            .decode(secret_b32.as_bytes())
-            .map_err(|_| QrError::MigrationDecode)?;
+        let secret_bytes = crate::secret::decode(secret_b32)
+            .ok_or_else(|| QrError::InvalidSecret((*name).to_string()))?;
 
         let mut otp: Vec<u8> = Vec::new();
         otp.extend(proto_field_bytes(1, &secret_bytes));
@@ -687,10 +414,9 @@ fn proto_encode_varint(mut val: u64) -> Vec<u8> {
 }
 
 fn algorithm_to_migration_enum(s: &str) -> u64 {
-    match s.to_ascii_uppercase().as_str() {
-        "SHA256" => 2,
-        "SHA512" => 3,
-        "MD5" => 4,
+    match crate::totp::canonical_algorithm(s) {
+        Some("SHA256") => 2,
+        Some("SHA512") => 3,
         _ => 1, // SHA1
     }
 }
@@ -717,16 +443,18 @@ fn proto_field_bytes(field: u32, data: &[u8]) -> Vec<u8> {
     buf
 }
 
+/// The lowest error-correction level holds the most data and draws the fewest
+/// modules, which is what a screen needs.
+fn encode(data: &str) -> Result<QrCode, QrError> {
+    Ok(QrCode::with_error_correction_level(
+        data.as_bytes(),
+        EcLevel::L,
+    )?)
+}
+
 /// Renders a string as a QR code into terminal lines using Unicode half-block chars.
-pub fn uri_to_qr_lines(data: &str) -> Vec<String> {
-    // Use lowest error-correction level (L) to minimise the number of modules,
-    // falling back to M if L fails for the given data length.
-    let code = match QrCode::with_error_correction_level(data.as_bytes(), EcLevel::L)
-        .or_else(|_| QrCode::with_error_correction_level(data.as_bytes(), EcLevel::M))
-    {
-        Ok(c) => c,
-        Err(_) => return vec!["QR generation failed".to_string()],
-    };
+pub fn uri_to_qr_lines(data: &str) -> Result<Vec<String>, QrError> {
+    let code = encode(data)?;
     let colors = code.to_colors();
     let width = code.width();
     let quiet = 2usize;
@@ -758,19 +486,7 @@ pub fn uri_to_qr_lines(data: &str) -> Vec<String> {
         lines.push(line);
         row += 2;
     }
-    lines
-}
-
-pub fn scan_qr_uri(path: &std::path::Path) -> Result<String, QrError> {
-    let img = image::open(path)
-        .map_err(|e| QrError::ImageLoad(e.to_string()))?
-        .to_luma8();
-    let mut img = rqrr::PreparedImage::prepare(img);
-    let grids = img.detect_grids();
-    grids
-        .into_iter()
-        .find_map(|grid| grid.decode().ok().map(|(_, content)| content))
-        .ok_or(QrError::NoQrFound)
+    Ok(lines)
 }
 
 /// Reports on a single resolution pass during a scan. Emitted after each
@@ -894,69 +610,12 @@ fn scan_into(
     }
 }
 
-fn parse_qr_image(path: &std::path::Path) -> Result<OtpSecret, QrError> {
-    let img = image::open(path)
-        .map_err(|e| QrError::ImageLoad(e.to_string()))?
-        .to_luma8();
-
-    let mut img = rqrr::PreparedImage::prepare(img);
-    let grids = img.detect_grids();
-
-    let content = grids
-        .into_iter()
-        .find_map(|grid| grid.decode().ok().map(|(_, content)| content))
-        .ok_or(QrError::NoQrFound)?;
-
-    if content.starts_with("otpauth://") {
-        parse_uri(&content)
-    } else if content.starts_with("otpauth-migration://") {
-        // Return first account; caller can use parse_migration for all
-        parse_migration(&content).and_then(|mut v| v.pop().ok_or(QrError::MigrationDecode))
-    } else {
-        Err(QrError::InvalidQrContent)
-    }
-}
-
-fn percent_decode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '%' {
-            let h1 = chars.next();
-            let h2 = chars.next();
-            if let (Some(h1), Some(h2)) = (h1, h2) {
-                if let Ok(byte) = u8::from_str_radix(&format!("{h1}{h2}"), 16) {
-                    out.push(byte as char);
-                    continue;
-                }
-            }
-        }
-        if c == '+' {
-            out.push(' ');
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn is_valid_base32(s: &str) -> bool {
-    !s.is_empty()
-        && s.chars()
-            .all(|c| matches!(c, 'A'..='Z' | 'a'..='z' | '2'..='7' | '='))
-}
-
-pub use crate::import::parse_json_bytes;
-
 /// Encode `data` as a QR code and return the PNG bytes. Used both by
 /// `uri_to_qr_png` (write-to-disk) and `uri_to_qr_data_uri` (in-memory
 /// data URI for the desktop app).
 pub fn uri_to_qr_png_bytes(data: &str) -> Result<Vec<u8>, QrError> {
     use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder, Luma};
-    let code = QrCode::with_error_correction_level(data.as_bytes(), EcLevel::L)
-        .or_else(|_| QrCode::with_error_correction_level(data.as_bytes(), EcLevel::M))
-        .map_err(|e| QrError::QrGenerate(e.to_string()))?;
-    let img = code
+    let img = encode(data)?
         .render::<Luma<u8>>()
         .quiet_zone(true)
         .module_dimensions(8, 8)
@@ -964,14 +623,13 @@ pub fn uri_to_qr_png_bytes(data: &str) -> Result<Vec<u8>, QrError> {
     let mut buf = Vec::new();
     PngEncoder::new(&mut buf)
         .write_image(&img, img.width(), img.height(), ExtendedColorType::L8)
-        .map_err(|e| QrError::ImageLoad(e.to_string()))?;
+        .map_err(|e| QrError::QrGenerate(e.to_string()))?;
     Ok(buf)
 }
 
 pub fn uri_to_qr_png(data: &str, path: &std::path::Path) -> Result<(), QrError> {
     let bytes = uri_to_qr_png_bytes(data)?;
-    std::fs::write(path, bytes).map_err(|e| QrError::ImageLoad(e.to_string()))?;
-    Ok(())
+    crate::files::write_private(path, &bytes).map_err(|e| QrError::ImageSave(e.to_string()))
 }
 
 /// Build a `data:image/png;base64,…` URI for this otpauth URI's QR

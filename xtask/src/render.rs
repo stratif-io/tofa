@@ -1,30 +1,45 @@
 use clap::{Arg, Command};
 
 pub fn render_help_block(cmd: &Command) -> String {
-    let name = cmd.get_name();
-    let args: Vec<&Arg> = cmd
-        .get_arguments()
-        .filter(|a| a.get_long().is_some() && !a.is_global_set())
-        .collect();
-    let synopsis = if args.is_empty() {
-        format!("tofa {name}")
-    } else {
-        format!("tofa {name} [FLAGS]")
-    };
+    let usage = cmd
+        .clone()
+        .bin_name(format!("tofa {}", cmd.get_name()))
+        .render_usage()
+        .to_string();
+    let synopsis = usage.trim_start_matches("Usage: ");
     let mut out = format!("**Synopsis**\n\n```\n{synopsis}\n```\n");
-    if !args.is_empty() {
-        out.push_str("\n**Flags**\n\n| Flag | Description |\n|---|---|\n");
-        for a in args {
-            let long = a.get_long().unwrap();
-            let cell = match a.get_value_names() {
-                Some(names) if !names.is_empty() => format!("`--{long} <{}>`", names[0]),
-                _ => format!("`--{long}`"),
-            };
-            let help = a.get_help().map(|h| h.to_string()).unwrap_or_default();
-            out.push_str(&format!("| {cell} | {help} |\n"));
-        }
+
+    // `--help` is on every command, and overview.md describes the global options.
+    let rows: String = cmd
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set())
+        .map(|arg| {
+            let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
+            format!("| `{}` | {help} |\n", render_arg(arg))
+        })
+        .collect();
+    if !rows.is_empty() {
+        out.push_str("\n**Options**\n\n| Option | Description |\n|---|---|\n");
+        out.push_str(&rows);
     }
     out
+}
+
+/// `<FILE>`, `--copy` or `--name <NAME>`.
+fn render_arg(arg: &Arg) -> String {
+    let flag = arg.get_long().map(|long| format!("--{long}"));
+    let value = arg
+        .get_action()
+        .takes_values()
+        .then(|| match arg.get_value_names() {
+            Some([name, ..]) => format!("<{name}>"),
+            _ => format!("<{}>", arg.get_id().as_str().to_uppercase()),
+        });
+    [flag, value]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn replace_block(content: &str, new_inner: &str) -> String {
@@ -69,6 +84,7 @@ pub fn scaffold_page(cmd_name: &str, help_block: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::ArgAction;
 
     #[test]
     fn synopsis_for_command_with_no_args() {
@@ -76,11 +92,11 @@ mod tests {
         let out = render_help_block(&cmd);
         assert!(out.contains("**Synopsis**"));
         assert!(out.contains("tofa rekey"));
-        assert!(!out.contains("[FLAGS]"));
+        assert!(!out.contains("**Options**"));
     }
 
     #[test]
-    fn flags_table_lists_each_long_arg() {
+    fn every_option_is_described() {
         let cmd = Command::new("add")
             .arg(
                 Arg::new("name")
@@ -95,14 +111,45 @@ mod tests {
                     .help("TOTP secret"),
             );
         let out = render_help_block(&cmd);
-        assert!(out.contains("**Flags**"));
+        assert!(out.contains("**Options**"));
         assert!(out.contains("| `--name <NAME>` | Account name |"));
         assert!(out.contains("| `--secret <BASE32>` | TOTP secret |"));
-        assert!(out.contains("tofa add [FLAGS]"));
+        assert!(out.contains("tofa add [OPTIONS]"));
     }
 
     #[test]
-    fn global_args_are_excluded_from_flags_table() {
+    fn the_synopsis_is_the_one_that_help_prints() {
+        let cmd = Command::new("code")
+            .arg(Arg::new("name").value_name("NAME").required(true))
+            .arg(Arg::new("copy").long("copy").action(ArgAction::SetTrue));
+        assert!(render_help_block(&cmd).contains("```\ntofa code [OPTIONS] <NAME>\n```"));
+    }
+
+    #[test]
+    fn an_argument_without_a_flag_is_described_too() {
+        let cmd = Command::new("import").arg(
+            Arg::new("file")
+                .value_name("FILE")
+                .required(true)
+                .help("What to import"),
+        );
+        assert!(render_help_block(&cmd).contains("| `<FILE>` | What to import |"));
+    }
+
+    #[test]
+    fn a_switch_is_shown_without_a_value() {
+        let cmd = Command::new("code").arg(
+            Arg::new("copy")
+                .long("copy")
+                .value_name("COPY")
+                .action(ArgAction::SetTrue)
+                .help("Copy it"),
+        );
+        assert!(render_help_block(&cmd).contains("| `--copy` | Copy it |"));
+    }
+
+    #[test]
+    fn global_options_are_left_out() {
         let cmd = Command::new("list").arg(
             Arg::new("vault")
                 .long("vault")
@@ -111,7 +158,7 @@ mod tests {
         );
         let out = render_help_block(&cmd);
         assert!(!out.contains("--vault"));
-        assert!(!out.contains("**Flags**"));
+        assert!(!out.contains("**Options**"));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use super::parts::help;
 use crate::theme::palette as theme;
 use crate::tui::state::AppState;
 use ratatui::{
@@ -8,8 +9,8 @@ use ratatui::{
     Frame,
 };
 use tofa_core::{
-    store::Vault,
     totp::{format_code, generate_code_now, seconds_remaining_now},
+    VaultEntry,
 };
 use tui_big_text::{BigText, PixelSize};
 
@@ -17,28 +18,22 @@ use tui_big_text::{BigText, PixelSize};
 /// metadata + secret + URI rows below — collapses what used to be the
 /// separate Fullscreen and Info modals into one screen the user can
 /// reach via Space (from the list) or `i`.
-pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
-    let entry = match vault.entries().get(state.selected_index) {
-        Some(e) => e,
-        None => return,
-    };
-
+pub fn render(f: &mut Frame, area: Rect, state: &AppState, entry: &VaultEntry) {
     let code = generate_code_now(entry).unwrap_or_else(|_| "------".to_string());
     let secs = seconds_remaining_now(entry);
     let timer_col = crate::theme::palette::timer_color(secs);
 
-    let secret_display = if state.detail_secret_visible {
+    let secret_display = if state.secret_visible {
         entry.secret.clone()
     } else {
         // Match the masked URI's bullet count so the Secret row and
         // the secret portion of the URI row read consistently.
         "•".repeat(16)
     };
-    let full_uri = tofa_core::qr::build_otpauth_uri(entry);
-    let uri_display: String = if state.detail_secret_visible {
-        full_uri.clone()
+    let uri_display = if state.secret_visible {
+        tofa_core::build_otpauth_uri(entry)
     } else {
-        tofa_core::qr::mask_otpauth_uri(&full_uri, &entry.secret)
+        tofa_core::build_masked_otpauth_uri(entry)
     };
 
     let is_8digit = entry.digits == 8;
@@ -57,7 +52,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
     // Height: name(1) + gap(1) + big(4) + gauge(1) + timer(1) + gap(1)
     //       + 4 detail rows + URI(3 wrapped lines) + (reveal extras) + help(1)
     //       + 2 borders. Reveal mode adds 3 rows (gap, label, input).
-    let extra_rows: u16 = if state.detail_revealing { 3 } else { 0 };
+    let extra_rows: u16 = if state.revealing { 3 } else { 0 };
     let modal_h = (20 + extra_rows).min(area.height.saturating_sub(2));
     let modal_x = area.x + (area.width.saturating_sub(modal_w)) / 2;
     let modal_y = area.y + (area.height.saturating_sub(modal_h)) / 2;
@@ -98,7 +93,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         Constraint::Length(1), // 8 Created
         Constraint::Length(3), // 9 URI (wraps to up to 3 lines)
     ];
-    if state.detail_revealing {
+    if state.revealing {
         constraints.push(Constraint::Length(1)); // gap
         constraints.push(Constraint::Length(1)); // passphrase label
         constraints.push(Constraint::Length(1)); // passphrase input
@@ -139,7 +134,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         .build();
     f.render_widget(big_text, chunks[2]);
 
-    let ratio = secs as f64 / entry.period as f64;
+    let ratio = secs as f64 / f64::from(entry.period.max(1));
     let gauge_area = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -198,7 +193,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         chunks[9],
     );
 
-    let help_idx = if state.detail_revealing {
+    let help_idx = if state.revealing {
         let gap_idx = 10;
         let label_idx = 11;
         let input_idx = 12;
@@ -215,7 +210,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(
-                    "•".repeat(state.detail_passphrase.len()),
+                    "•".repeat(state.reveal_passphrase.chars().count()),
                     Style::default().fg(theme::TEXT_MUTED),
                 ),
                 Span::styled("▌", Style::default().fg(theme::BRAND)),
@@ -228,34 +223,17 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         10
     };
 
-    let key = |k: &'static str| Span::styled(k, Style::default().fg(theme::BRAND));
-    let desc = |d: &'static str| Span::styled(d, Style::default().fg(theme::TEXT));
-    let sep = || Span::styled("  ", Style::default());
-    let reveal_label = if state.detail_secret_visible {
-        " hide secret"
+    let reveal = if state.secret_visible {
+        "hide secret"
     } else {
-        " reveal secret"
+        "reveal secret"
     };
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            key("y"),
-            desc(" copy code"),
-            sep(),
-            key("u"),
-            desc(" copy URI"),
-            sep(),
-            key("r"),
-            desc(" QR"),
-            sep(),
-            key("s"),
-            desc(reveal_label),
-            sep(),
-            key("esc"),
-            desc(" back"),
-        ]))
-        .alignment(Alignment::Center),
-        chunks[help_idx],
-    );
-
-    super::toast::render(f, area, state);
+    let keys = [
+        ("y", "copy code"),
+        ("u", "copy URI"),
+        ("r", "QR"),
+        ("s", reveal),
+        ("esc", "back"),
+    ];
+    f.render_widget(help(&keys).centered(), chunks[help_idx]);
 }

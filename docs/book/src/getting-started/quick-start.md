@@ -36,11 +36,10 @@ tofa add --qr ~/Downloads/github-qr.png
 tofa code GitHub:you
 ```
 
-Pipe to your clipboard:
+Straight to the clipboard:
 
 ```bash
-tofa code GitHub:you | pbcopy   # macOS
-tofa code GitHub:you | xclip    # Linux
+tofa code GitHub:you --copy
 ```
 
 ## 4. Open the TUI
@@ -49,4 +48,5 @@ tofa code GitHub:you | xclip    # Linux
 tofa
 ```
 
-Live countdown bars, mouse support, violet accent.
+Every code with its countdown. Click a row or press `y` to copy, `/` to
+search, `a` to add an account.

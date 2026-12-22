@@ -1,23 +1,20 @@
-use crate::cli::{open_vault, read_passphrase, CliResult};
+use crate::cli::{choose_passphrase, read_passphrase, CliResult};
 use std::path::PathBuf;
+use tofa_core::Vault;
+use zeroize::Zeroizing;
 
 pub fn run(vault_path: PathBuf) -> CliResult {
     let current = read_passphrase("Current passphrase: ")?;
-    let vault = open_vault(&vault_path, &current)?;
+    // Checked now rather than after the new one has been typed twice.
+    Vault::load(&vault_path, &current)?;
 
-    let new_pass = if let Ok(p) = std::env::var("TOFA_NEW_PASSPHRASE") {
+    let new = if let Ok(new) = std::env::var("TOFA_NEW_PASSPHRASE") {
         eprintln!("⚠  New passphrase read from TOFA_NEW_PASSPHRASE.");
-        p
+        Zeroizing::new(new)
     } else {
-        let p = rpassword::prompt_password("New passphrase: ")?;
-        let confirm = rpassword::prompt_password("Confirm new passphrase: ")?;
-        if p != confirm {
-            return Err("Passphrases do not match.".into());
-        }
-        p
+        choose_passphrase("New passphrase")?
     };
-
-    vault.save(&vault_path, &new_pass)?;
+    Vault::rekey(&vault_path, &current, &new)?;
     eprintln!("Passphrase updated.");
     Ok(())
 }

@@ -1,5 +1,7 @@
-use crate::cli::{find_entry, open_vault, read_passphrase, CliResult};
-use crate::theme::{ansi, voice};
+use crate::cli::{find_entry, unlock, CliResult};
+use crate::clipboard;
+use crate::theme::ansi::Paint;
+use crate::theme::voice;
 use clap::Args;
 use std::io::Write;
 use std::path::PathBuf;
@@ -30,64 +32,50 @@ pub struct CodeArgs {
 }
 
 pub fn run(args: CodeArgs, vault_path: PathBuf) -> CliResult {
-    let pass = read_passphrase("Passphrase: ")?;
-    let vault = open_vault(&vault_path, &pass)?;
+    let (vault, _) = unlock(&vault_path)?;
     let (_, entry) = find_entry(&vault, &args.name)?;
-    let entry = entry.clone();
 
-    if args.uri {
-        let uri = tofa_core::qr::build_otpauth_uri(&entry);
-        println!("{uri}");
-        if args.copy {
-            copy_to_clipboard(&uri, &args.name);
-        }
-        return Ok(());
+    if args.watch && !args.uri {
+        return watch_loop(entry);
     }
-
-    if args.watch {
-        return watch_loop(&entry);
-    }
-
-    let code = generate_code_now(&entry)?;
-    if args.raw {
-        println!("{}{}{}", ansi::brand(), code, ansi::RESET);
+    let (shown, copied) = if args.uri {
+        let uri = tofa_core::qr::build_otpauth_uri(entry);
+        (uri.clone(), uri)
     } else {
-        println!("{}{}{}", ansi::brand(), format_code(&code), ansi::RESET);
-    }
+        let code = generate_code_now(entry)?;
+        let shown = if args.raw {
+            code.clone()
+        } else {
+            Paint::stdout().brand(format_code(&code))
+        };
+        (shown, code)
+    };
+    println!("{shown}");
     if args.copy {
-        copy_to_clipboard(&code, &args.name);
+        copy_to_clipboard(&copied, &args.name);
     }
     Ok(())
 }
 
 fn copy_to_clipboard(payload: &str, account: &str) {
-    match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(payload.to_string())) {
-        Ok(_) => eprintln!(
-            "{}{}{}",
-            ansi::success(),
-            voice::COPIED.replace("{account}", account),
-            ansi::RESET
-        ),
-        Err(_) => eprintln!("{}Clipboard unavailable.{}", ansi::danger(), ansi::RESET),
-    }
+    let paint = Paint::stderr();
+    let outcome = if clipboard::copy(payload) {
+        paint.success(voice::COPIED.replace("{account}", account))
+    } else {
+        paint.danger("Clipboard unavailable.")
+    };
+    eprintln!("{outcome}");
 }
 
 fn watch_loop(entry: &VaultEntry) -> CliResult {
-    let bar_w = 20usize;
+    const BAR: usize = 20;
     loop {
         let code = generate_code_now(entry)?;
         let secs = seconds_remaining_now(entry);
-        let filled = ((secs as usize * bar_w) / entry.period as usize).min(bar_w);
-        let bar = format!("{}{}", "█".repeat(filled), "░".repeat(bar_w - filled));
-        let col = ansi::timer(secs);
-        let line = format!(
-            "{}{}   {}   {bar}   {secs}s{}",
-            col,
-            entry.name,
-            format_code(&code),
-            ansi::RESET
-        );
-        print!("\r\x1b[K{line}");
+        let filled = ((secs as usize * BAR) / entry.period as usize).min(BAR);
+        let bar = format!("{}{}", "█".repeat(filled), "░".repeat(BAR - filled));
+        let line = format!("{}   {}   {bar}   {secs}s", entry.name, format_code(&code));
+        print!("\r\x1b[K{}", Paint::stdout().timer(secs, line));
         std::io::stdout().flush()?;
         std::thread::sleep(Duration::from_secs(1));
     }

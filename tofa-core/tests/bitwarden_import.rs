@@ -1,4 +1,4 @@
-use tofa_core::qr::parse_json_bytes;
+use tofa_core::import::parse_json_bytes;
 
 fn fixture_bytes(name: &str) -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -10,14 +10,16 @@ fn fixture_bytes(name: &str) -> Vec<u8> {
 #[test]
 fn bitwarden_parses_three_entries() {
     let bytes = fixture_bytes("bitwarden-fake.json");
-    let entries = parse_json_bytes(&bytes).expect("should parse Bitwarden file");
+    let entries = parse_json_bytes(&bytes)
+        .expect("should parse Bitwarden file")
+        .accounts;
     assert_eq!(entries.len(), 3, "non-login item must be skipped");
 }
 
 #[test]
 fn bitwarden_twitter_entry() {
     let bytes = fixture_bytes("bitwarden-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Twitter"))
@@ -31,7 +33,7 @@ fn bitwarden_twitter_entry() {
 #[test]
 fn bitwarden_linear_entry_has_non_default_params() {
     let bytes = fixture_bytes("bitwarden-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Linear"))
@@ -44,7 +46,7 @@ fn bitwarden_linear_entry_has_non_default_params() {
 #[test]
 fn bitwarden_bare_secret_entry() {
     let bytes = fixture_bytes("bitwarden-fake.json");
-    let entries = parse_json_bytes(&bytes).unwrap();
+    let entries = parse_json_bytes(&bytes).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Fastmail"))

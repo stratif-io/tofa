@@ -2,8 +2,10 @@ pub mod commands;
 
 use clap::{Parser, Subcommand};
 use rpassword::prompt_password;
-use std::path::PathBuf;
-use tofa_core::Vault;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use tofa_core::{Vault, VaultEntry};
+use zeroize::Zeroizing;
 
 pub type CliResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -19,6 +21,15 @@ pub struct Cli {
     /// Path to the vault file (overrides TOFA_VAULT env var)
     #[arg(long, global = true, env = "TOFA_VAULT", value_name = "PATH")]
     pub vault: Option<PathBuf>,
+
+    /// Lock the interactive TUI after this long without a key (0 = never)
+    #[arg(
+        long,
+        env = "TOFA_LOCK_AFTER",
+        value_name = "SECONDS",
+        default_value_t = 600
+    )]
+    pub lock_after: u64,
 
     #[command(subcommand)]
     pub command: Option<Commands>,
@@ -40,108 +51,90 @@ pub enum Commands {
     Remove(commands::remove::RemoveArgs),
     /// Rename an account
     Rename(commands::rename::RenameArgs),
-    /// Export a QR code for one or all accounts
+    /// Show or save the QR code of one account, or of all of them
     Qr(commands::qr::QrArgs),
     /// Change the vault passphrase
     Rekey,
     /// Print shell completions
     Completions(commands::completions::CompletionsArgs),
-    /// Export all accounts as plain-text JSON
+    /// Export all accounts in plain text, as JSON or as otpauth:// URIs
     Export(commands::export::ExportArgs),
-    /// Import accounts from JSON or a migration QR image
+    /// Import accounts from a file: the export of another app, or a picture of QR codes
     Import(commands::import::ImportArgs),
-    /// Scan screen for a QR code and add the account
+    /// Add the accounts whose QR codes are on screen
     Scan(commands::scan::ScanArgs),
-    /// Open camera and wait for a QR code to add an account
+    /// Add an account by showing its QR code to the camera
     Cam(commands::cam::CamArgs),
 }
 
-#[must_use]
-pub fn default_vault_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("tofa")
-        .join("vault.enc")
-}
-
 pub fn resolve_vault_path(flag: Option<PathBuf>) -> PathBuf {
-    flag.unwrap_or_else(default_vault_path)
+    flag.map_or_else(tofa_core::default_vault_path, tofa_core::expand_home)
 }
 
-pub fn read_passphrase(prompt: &str) -> Result<String, Box<dyn std::error::Error>> {
+pub fn read_passphrase(prompt: &str) -> Result<Zeroizing<String>, Box<dyn std::error::Error>> {
     if let Ok(pass) = std::env::var("TOFA_PASSPHRASE") {
         eprintln!("⚠  Passphrase read from TOFA_PASSPHRASE. Avoid this in production.");
-        return Ok(pass);
+        return Ok(pass.into());
     }
-    let pass = prompt_password(prompt)?;
-    Ok(pass)
+    Ok(prompt_password(prompt)?.into())
 }
 
-pub fn open_vault(
-    path: &std::path::Path,
-    passphrase: &str,
-) -> Result<Vault, Box<dyn std::error::Error>> {
-    if !path.exists() {
-        return Err(format!(
-            "no vault at {}. Run 'tofa init' to create one.",
-            path.display()
-        )
-        .into());
+/// Ask for a passphrase twice, since nobody can recover it from a typo.
+pub fn choose_passphrase(prompt: &str) -> Result<Zeroizing<String>, Box<dyn std::error::Error>> {
+    let chosen = Zeroizing::new(prompt_password(format!("{prompt}: "))?);
+    let again = Zeroizing::new(prompt_password(format!(
+        "Confirm {}: ",
+        prompt.to_lowercase()
+    ))?);
+    if chosen != again {
+        return Err("Passphrases do not match.".into());
     }
-    let vault = Vault::load(path, passphrase).map_err(|_| "wrong passphrase.")?;
-    Ok(vault)
+    Ok(chosen)
 }
 
+/// Ask for the passphrase and open the vault with it.
+pub fn unlock(path: &Path) -> Result<(Vault, Zeroizing<String>), Box<dyn std::error::Error>> {
+    let passphrase = read_passphrase("Passphrase: ")?;
+    Ok((Vault::load(path, &passphrase)?, passphrase))
+}
+
+pub fn confirm(question: &str) -> io::Result<bool> {
+    eprint!("{question} [y/N] ");
+    io::stderr().flush()?;
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    Ok(answer.trim().eq_ignore_ascii_case("y"))
+}
+
+/// The entry that `query` designates: by its id, by its name, or else by the
+/// beginning of its id or a part of its name.
 pub fn find_entry<'a>(
     vault: &'a Vault,
     query: &str,
-) -> Result<(usize, &'a tofa_core::VaultEntry), Box<dyn std::error::Error>> {
-    let entries = vault.entries();
-
-    // 1. Exact id match
-    if let Some(hit) = entries.iter().enumerate().find(|(_, e)| e.id == query) {
-        return Ok(hit);
-    }
-
-    // 2. Id prefix match (e.g. "GitHub:carlo@174" or just "GitHub:carlo")
-    let id_prefix: Vec<_> = entries
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| !e.id.is_empty() && e.id.starts_with(query))
-        .collect();
-    if id_prefix.len() == 1 {
-        return Ok(id_prefix.into_iter().next().unwrap());
-    }
-    if id_prefix.len() > 1 {
-        let list = id_prefix
-            .iter()
-            .map(|(_, e)| format!("  {}", e.id))
-            .collect::<Vec<_>>()
-            .join("\n");
-        return Err(format!(
-            "\"{query}\" matches multiple accounts:\n{list}\nUse a more specific id."
-        )
-        .into());
-    }
-
-    // 3. Fuzzy name match (backward compat / entries without id)
+) -> Result<(usize, &'a VaultEntry), Box<dyn std::error::Error>> {
     let lower = query.to_lowercase();
-    let name_matches: Vec<_> = entries
+    let from_strict_to_loose: [&dyn Fn(&VaultEntry) -> bool; 4] = [
+        &|e| e.id == query,
+        &|e| e.name == query,
+        &|e| e.id.starts_with(query),
+        &|e| e.name.to_lowercase().contains(&lower),
+    ];
+    let entries = || vault.entries().iter().enumerate();
+    let matches = from_strict_to_loose
         .iter()
-        .enumerate()
-        .filter(|(_, e)| e.name.to_lowercase().contains(&lower))
-        .collect();
-    match name_matches.len() {
-        0 => Err(format!("no account matching \"{query}\".").into()),
-        1 => Ok(name_matches.into_iter().next().unwrap()),
+        .map(|designates| entries().filter(|(_, e)| designates(e)).collect::<Vec<_>>())
+        .find(|matches| !matches.is_empty())
+        .unwrap_or_default();
+    match matches[..] {
+        [] => Err(format!("no account matching \"{query}\".").into()),
+        [found] => Ok(found),
         _ => {
-            let list = name_matches
+            let list: String = matches
                 .iter()
-                .map(|(_, e)| format!("  {} (id: {})", e.name, e.id))
-                .collect::<Vec<_>>()
-                .join("\n");
+                .map(|(_, e)| format!("  {} (id: {})\n", e.name, e.id))
+                .collect();
             Err(format!(
-                "\"{query}\" matches multiple accounts:\n{list}\nUse the full id to disambiguate."
+                "\"{query}\" matches multiple accounts:\n{list}Use the full id to disambiguate."
             )
             .into())
         }

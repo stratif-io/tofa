@@ -90,7 +90,12 @@
   --border-strong:#b8b3c4;
   --text:         var(--ink-900);
   --text-muted:   var(--ink-500);
-  --text-subtle:  var(--ink-300);
+  --text-subtle:  var(--ink-500);
+
+  /* The dark theme's green, amber and red are too pale to read on white. */
+  --success:      #166534;
+  --warning:      #8a5200;
+  --danger:       #b91c1c;
 
   --brand:        var(--purple-600);
   --brand-bg:     rgba(117, 89, 184, 0.08);

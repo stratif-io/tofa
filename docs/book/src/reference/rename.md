@@ -1,14 +1,20 @@
 # tofa rename
 
-Rename an account. Takes the current id and the new id as two positional
-arguments.
+Change the name of an account. Its id, its secret and its codes stay the same.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa rename
+tofa rename <ID> <NEW_NAME>
 ```
+
+**Options**
+
+| Option | Description |
+|---|---|
+| `<ID>` | Entry id or name (partial match) |
+| `<NEW_NAME>` | What to call it from now on |
 
 <!-- END auto:help -->
 
@@ -16,17 +22,15 @@ tofa rename
 
 ```console
 $ tofa rename GitHub:you GitHub:me
-Passphrase: ********
-✓ renamed GitHub:you → GitHub:me
+Passphrase:
+Renamed "GitHub:you" → "GitHub:me"
 ```
 
 ## Notes
 
-- Refuses if the target id already exists. Remove the conflicting entry first
-  if that's what you want.
-- The underlying TOTP secret is unchanged — you keep the same codes.
+- Two accounts cannot have the same name: `Error: "GitHub:me" already exists.`
 
 ## See also
 
-- **[`tofa list`](./list.md)** — confirm the new id is what you expected.
-- **[`tofa remove`](./remove.md)** — if you don't need the entry anymore.
+- **[`tofa list`](./list.md)** — the names and the ids.
+- **[`tofa remove`](./remove.md)** — when you don't need the account anymore.

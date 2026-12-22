@@ -1,95 +1,87 @@
 # tofa code
 
-Print the current TOTP code for one account. Takes the account id (or a
-prefix) as the first positional argument.
+Print the current code of an account. Give its name, or enough of it to tell it apart.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa code [FLAGS]
+tofa code [OPTIONS] <NAME>
 ```
 
-**Flags**
+**Options**
 
-| Flag | Description |
+| Option | Description |
 |---|---|
-| `--raw <RAW>` | Output bare digits without space (for scripting) |
-| `--copy <COPY>` | Copy to clipboard (the code by default; the otpauth:// URI when --uri is set) |
-| `--watch <WATCH>` | Refresh every second until Ctrl+C |
-| `--uri <URI>` | Print/copy the entry's `otpauth://` URI instead of the current code. Useful for moving an account to another authenticator app or piping into `tofa add --uri` |
+| `<NAME>` | Entry id or name (partial match) |
+| `--raw` | Output bare digits without space (for scripting) |
+| `--copy` | Copy to clipboard (the code by default; the otpauth:// URI when --uri is set) |
+| `--watch` | Refresh every second until Ctrl+C |
+| `--uri` | Print/copy the entry's `otpauth://` URI instead of the current code. Useful for moving an account to another authenticator app or piping into `tofa add --uri` |
 
 <!-- END auto:help -->
 
 ## Examples
 
-Print the code (with the conventional space):
-
 ```console
 $ tofa code GitHub:you
-Passphrase: ********
-482 913   (21s left)
+Passphrase:
+482 913
 ```
 
-Bare digits for scripts:
+Digits only, for scripts:
 
 ```console
 $ tofa code GitHub:you --raw
-Passphrase: ********
+Passphrase:
 482913
 ```
 
-Copy to clipboard (uses your platform's clipboard handler):
+To the clipboard:
 
 ```console
 $ tofa code GitHub:you --copy
-Passphrase: ********
-✓ copied
+Passphrase:
+482 913
+Copied · GitHub:you
 ```
 
-Live-watch a code (handy when typing it elsewhere):
+Kept up to date, until Ctrl+C:
 
 ```console
 $ tofa code GitHub:you --watch
-482 913   (21s left)
-482 913   (20s left)
-...
+Passphrase:
+GitHub:you   482 913   ██████████████░░░░░░   21s
 ```
 
-Pipe to your own clipboard tool if `--copy` doesn't fit:
-
-```bash
-tofa code GitHub:you --raw | pbcopy   # macOS
-tofa code GitHub:you --raw | xclip    # Linux
-```
-
-Print or copy the entry's `otpauth://` URI instead of the current
-code. Useful for moving one account to another authenticator without
-exporting the whole vault:
+As an `otpauth://` URI, to move one account to another authenticator without
+exporting the whole vault. It holds the secret, the period, the digits and the
+algorithm, so both apps give the same codes from then on:
 
 ```console
 $ tofa code GitHub:you --uri
+Passphrase:
 otpauth://totp/GitHub%3Ayou?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30
-
-$ tofa code GitHub:you --uri --copy
-otpauth://totp/GitHub%3Ayou?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30
-✓ copied
 ```
-
-The URI carries every parameter (period / digits / algorithm), so the
-receiving authenticator gets an exact copy of the entry.
 
 ## Notes
 
-- The first argument is the account **id or name** — partial matches work.
-  If a prefix is ambiguous, `tofa` lists the candidates and exits non-zero.
-- `--raw`, `--copy`, `--watch` are all switches; the `<RAW>` etc. placeholders
-  in the auto-generated table above are a clap quirk for booleans.
-- Exit code `1` on missing account, wrong passphrase, or ambiguous prefix.
+- When several accounts match, `tofa` lists them and changes nothing:
+
+  ```console
+  $ tofa code Git
+  Passphrase:
+  Error: "Git" matches multiple accounts:
+    GitHub:you (id: GitHub:you@1778000000)
+    GitLab:me (id: GitLab:me@1778000060)
+  Use the full id to disambiguate.
+  ```
+- The exit code is `0` when a code was printed, `1` otherwise. Everything but
+  the code goes to stderr.
 
 ## See also
 
-- **[`tofa list`](./list.md)** — see all accounts at once.
-- **[`tofa export --format uris`](./export.md)** — bulk-emit every
-  entry as `otpauth://` URIs in one file.
-- **[Recipe: clipboard](../recipes/clipboard.md)** — copy patterns by platform.
+- **[`tofa list`](./list.md)** — every account at once.
+- **[`tofa export --format uris`](./export.md)** — every account as an
+  `otpauth://` URI, in one file.
+- **[Recipe: clipboard](../recipes/clipboard.md)** — with the tools of each platform.

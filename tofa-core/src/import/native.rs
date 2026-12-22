@@ -1,36 +1,24 @@
-use crate::qr::{OtpMeta, OtpSecret};
+use super::{candidate::text, Candidate, Import};
+use serde_json::Value;
 
-/// Parse a native tofa JSON export (root array of VaultEntry-shaped objects).
-pub fn parse(entries: &[serde_json::Value]) -> Result<Vec<OtpSecret>, String> {
-    let mut otps = Vec::new();
+/// tofa's own JSON export: one object per vault entry, named `issuer:account`.
+pub(super) fn read(entries: &[Value], import: &mut Import) {
     for e in entries {
-        let secret = e["secret"].as_str().unwrap_or("").to_string();
-        if secret.is_empty() {
-            continue;
-        }
-        let name = e["name"].as_str().unwrap_or("").to_string();
-        let (issuer, account) = if let Some(pos) = name.find(':') {
-            (
-                Some(name[..pos].to_string()),
-                Some(name[pos + 1..].to_string()),
-            )
-        } else {
-            (None, Some(name))
+        let name = e["name"].as_str().unwrap_or("");
+        let (issuer, account) = match name.split_once(':') {
+            Some((issuer, account)) => (Some(issuer.to_string()), account),
+            None => (None, name),
         };
-        otps.push(OtpSecret {
-            secret,
-            meta: OtpMeta {
+        import.add(
+            "TOTP",
+            Candidate {
                 issuer,
-                account,
-                algorithm: e["algorithm"].as_str().map(String::from),
-                digits: e["digits"].as_u64().map(|d| d as u8),
-                period: e["period"].as_u64().map(|p| p as u32),
+                account: Some(account.to_string()),
+                secret: text(&e["secret"]),
+                algorithm: text(&e["algorithm"]),
+                digits: text(&e["digits"]),
+                period: text(&e["period"]),
             },
-        });
-    }
-    if otps.is_empty() {
-        Err("No entries found in native tofa export.".to_string())
-    } else {
-        Ok(otps)
+        );
     }
 }

@@ -5,6 +5,7 @@ use std::io;
 
 #[derive(Args)]
 pub struct CompletionsArgs {
+    /// Shell that will read them
     pub shell: Shell,
 }
 

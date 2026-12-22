@@ -1,0 +1,36 @@
+name: Rust
+description: The one Rust version that everything is checked and built with, and its cache
+
+inputs:
+  components:
+    description: What to add to the compiler, such as clippy
+    default: ''
+  targets:
+    description: What to compile for, when that is not the machine itself
+    default: ''
+  cache:
+    description: Jobs that give the same name share a cache
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust
+      shell: bash
+      env:
+        # Each new version of Rust brings new Clippy lints. Raising this is a change of its
+        # own, so that a lint that appeared overnight never holds up a release.
+        VERSION: 1.95.0
+        COMPONENTS: ${{ inputs.components }}
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        rustup toolchain install "$VERSION" --profile minimal --no-self-update \
+          ${COMPONENTS:+--component "$COMPONENTS"} ${TARGETS:+--target "$TARGETS"}
+        rustup default "$VERSION"
+
+    - name: Restore the cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.cache }}
+        cache-bin: false # Restoring it once replaced cargo with the Rust installer.
+        save-if: ${{ github.ref == 'refs/heads/main' }}

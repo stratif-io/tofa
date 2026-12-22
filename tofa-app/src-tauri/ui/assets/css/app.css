@@ -1,5 +1,17 @@
 /* Tauri-specific overrides on top of design system */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+
+/* For screen readers only */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 html, body {
   width: 320px;
@@ -60,21 +72,6 @@ html, body {
   -webkit-app-region: no-drag;
 }
 
-/* Loader bar — kept as a low-attention progress indicator for short ops */
-#loader-bar {
-  position: fixed;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: var(--border);
-  z-index: 100;
-}
-#loader-bar-inner {
-  height: 100%;
-  background: var(--brand);
-  width: 0%;
-  transition: width 0.3s var(--ease-out);
-}
-
 /* Blocking overlay — used for any user-initiated operation long enough that
    the user needs visible feedback (unlock, QR scan, image import, delete).
    Hidden by default; toggled via .visible. */
@@ -125,34 +122,57 @@ html, body {
   to { transform: rotate(360deg); }
 }
 
-/* Inline spinner for use next to text (e.g. unlock button) */
-.spinner-inline {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  border-top-color: transparent;
-  animation: spinner-rotate 0.9s linear infinite;
-  vertical-align: -2px;
-  margin-right: var(--s-2);
-}
-
-/* Account item in list */
+/* Account item in list: one button opens the account, the other copies its code */
 .account-item {
-  display: grid;
-  grid-template-columns: 36px 1fr auto;
-  gap: var(--s-3);
-  align-items: center;
-  padding: var(--s-3) var(--s-4);
+  display: flex;
+  align-items: stretch;
   border-bottom: 1px solid var(--border);
-  cursor: pointer;
   transition: background 0.15s;
 }
 .account-item:hover { background: var(--brand-bg); }
 .account-item:last-child { border-bottom: none; }
 
+.account-open,
+.account-copy {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.account-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) 0 var(--s-3) var(--s-4);
+  text-align: left;
+}
+.account-names { min-width: 0; }
+.account-names > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 var(--s-4) 0 var(--s-2);
+  font-family: var(--font-mono);
+}
+.account-copy:hover .code { text-decoration: underline; }
+.account-copy .code { font-weight: 700; font-size: 14px; letter-spacing: 0.08em; }
+.account-copy .timer { font-size: 10px; }
+
+/* How little time a code has left. See paint() in app.js. */
+.code, .timer { color: var(--urgency); }
+
 .account-icon {
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border-radius: var(--r-md);
@@ -168,7 +188,7 @@ html, body {
 
 /* Brand SVG icon used in place of the initial-letter circle when we have
    a simpleicons match for the issuer. Tinted via the inline `color` style
-   set by entryIconHTML(). */
+   set by iconFor(). */
 .account-icon-svg {
   width: 36px;
   height: 36px;
@@ -194,19 +214,23 @@ html, body {
 
 .account-name  { font-weight: 600; font-size: 14px; margin-bottom: 2px; }
 .account-login { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
-.account-code  { font-family: var(--font-mono); font-weight: 700; font-size: 18px; color: var(--brand); letter-spacing: 0.05em; }
-.account-code.masked { color: var(--border-strong); letter-spacing: 0.1em; }
 
 /* Detail view */
 .detail-code {
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: 36px;
-  color: var(--brand);
   letter-spacing: 0.1em;
   text-align: center;
   padding: var(--s-5) 0 var(--s-2);
   transition: color 0.5s;
+}
+.detail-timer {
+  width: 100%;
+  padding: var(--s-1) 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 /* Progress bar with CSS variable */
@@ -220,11 +244,9 @@ html, body {
   position: absolute;
   left: 0; top: 0; bottom: 0;
   width: var(--progress, 100%);
-  background: var(--brand);
+  background: var(--urgency, var(--brand));
   transition: width 1s linear, background 0.5s;
 }
-
-
 
 /* Detail action row — three primary buttons, equal width, single line.
    Padding is tighter than the global .btn so we don't overflow the
@@ -292,11 +314,79 @@ html, body {
 }
 
 .secret-masked {
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  word-break: break-all;
   cursor: pointer;
-  letter-spacing: 0.15em;
   color: var(--text-muted);
 }
 .secret-masked:hover { color: var(--brand); }
+
+/* Buttons */
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-wide { width: 100%; justify-content: center; }
+.icon-btn { padding: 4px 8px; }
+.icon { fill: none; stroke: currentColor; stroke-width: 2; }
+.logo-svg { color: var(--brand); }
+.btn-source { width: 100%; gap: var(--s-3); padding: var(--s-3) var(--s-4); font-size: 13px; }
+
+.form-error {
+  min-height: 1.4em;
+  margin: var(--s-1) 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--danger);
+}
+
+/* Questions */
+.dialog {
+  margin: auto;
+  width: 280px;
+  padding: var(--s-5);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.dialog-text { font-size: 13px; margin-bottom: var(--s-3); overflow-wrap: anywhere; }
+.dialog-hint { font-size: 12px; color: var(--text-muted); margin-bottom: var(--s-4); }
+.dialog-actions { display: flex; gap: var(--s-2); }
+.dialog-actions .btn { flex: 1; justify-content: center; }
+
+/* Export */
+.export-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font-size: 13px;
+}
+.export-item input { accent-color: var(--brand); }
+.export-item .account-name { margin: 0; font-size: 13px; font-weight: 400; }
+.export-item .account-login { margin-left: auto; }
+.export-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--warning);
+  border: 1px solid var(--warning);
+  border-radius: var(--r-sm);
+  padding: 1px 5px;
+}
+
+/* Settings: each choice is a radio button that looks like a segment */
+fieldset { border: none; }
+.settings-seg-btn { position: relative; padding: 0; text-align: center; }
+.settings-seg-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.settings-seg-btn span { display: block; padding: 6px 4px; border-radius: inherit; }
+.settings-seg-btn input:checked + span { background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.settings-seg-btn input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 1px; }
+.settings-check { display: flex; align-items: center; gap: var(--s-2); font-size: 12px; cursor: pointer; }
+.settings-check input { accent-color: var(--brand); }
 
 /* Toast */
 .toast {
@@ -311,12 +401,18 @@ html, body {
   font-family: var(--font-mono);
   font-size: 12px;
   z-index: 50;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--s-3));
+  max-height: 60%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   opacity: 0;
   transition: opacity 0.2s;
   pointer-events: none;
 }
-.toast.visible { opacity: 1; }
-.toast.error { background: var(--danger); color: white; }
+.toast.visible { opacity: 1; pointer-events: auto; cursor: pointer; }
+.toast.error { background: var(--danger); }
+.toast.stay::after { content: '✕'; margin-left: var(--s-2); }
 
 /* Logo eye-open animation */
 @keyframes eye-pop {

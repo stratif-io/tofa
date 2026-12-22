@@ -1,4 +1,4 @@
-use tofa_core::import::parse_text_uris;
+use tofa_core::import::parse_text;
 
 fn fixture_text(name: &str) -> String {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -10,14 +10,16 @@ fn fixture_text(name: &str) -> String {
 #[test]
 fn ente_parses_two_entries() {
     let text = fixture_text("ente-fake.txt");
-    let entries = parse_text_uris(&text).expect("should parse Ente Auth export");
+    let entries = parse_text(&text)
+        .expect("should parse Ente Auth export")
+        .accounts;
     assert_eq!(entries.len(), 2);
 }
 
 #[test]
 fn ente_figma_entry() {
     let text = fixture_text("ente-fake.txt");
-    let entries = parse_text_uris(&text).unwrap();
+    let entries = parse_text(&text).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Figma"))
@@ -31,7 +33,7 @@ fn ente_figma_entry() {
 #[test]
 fn ente_gitlab_entry_has_non_default_params() {
     let text = fixture_text("ente-fake.txt");
-    let entries = parse_text_uris(&text).unwrap();
+    let entries = parse_text(&text).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("GitLab"))

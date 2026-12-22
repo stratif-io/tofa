@@ -38,9 +38,9 @@ with:
 tofa import accounts.txt
 ```
 
-In the **TUI**, open the export modal (`e` from the list) and press
-`u` to write a date-stamped `.txt` to your home directory. In the
-**menu bar app**, open *Export QR* and click **Save URI list (.txt)**.
+In the **TUI**, press `e` in the list, choose the accounts with the space
+bar, then press `u` to show their URIs. In the **menu bar app**, open
+*Export QR* and click **Save URI list (.txt)**.
 
 ## Caveats
 

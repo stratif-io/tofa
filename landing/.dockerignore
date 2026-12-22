@@ -20,7 +20,3 @@ lighthouserc.json
 README.md
 DEPLOY.md
 Makefile
-
-# The Dockerfile itself + nginx.conf are pulled in explicitly, no need
-# to include unrelated scripts.
-scripts/deploy.sh

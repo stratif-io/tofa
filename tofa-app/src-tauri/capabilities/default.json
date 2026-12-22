@@ -1,13 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities",
+  "description": "The pages hear what the app says. All the rest goes through its own commands.",
   "windows": ["popover", "about"],
-  "permissions": [
-    "core:default",
-    "clipboard-manager:allow-write-text",
-    "dialog:allow-open",
-    "updater:default"
-  ]
+  "permissions": ["core:event:allow-listen"]
 }
-

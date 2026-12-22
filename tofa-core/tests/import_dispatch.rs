@@ -9,7 +9,7 @@ use image::{ImageBuffer, Luma};
 use qrcode::QrCode;
 use std::io::Write;
 use tempfile::NamedTempFile;
-use tofa_core::import::{is_multi_otpauth_paste, parse_bytes, parse_file};
+use tofa_core::import::{parse_bytes, parse_file, parse_input};
 
 fn qr_image(uri: &str, module_px: u32) -> ImageBuffer<Luma<u8>, Vec<u8>> {
     let code = QrCode::new(uri.as_bytes()).expect("encode QR");
@@ -36,7 +36,9 @@ const URI_VERCEL: &str =
 fn parse_file_dispatches_png_with_single_qr() {
     let img = qr_image(URI_DISCORD, 8);
     let png = save_png(&img);
-    let secrets = parse_file(png.path()).expect("must parse single-QR png");
+    let secrets = parse_file(png.path())
+        .expect("must parse single-QR png")
+        .accounts;
     assert_eq!(secrets.len(), 1);
     assert_eq!(secrets[0].secret, "DISCORDFAKEAAAAA");
 }
@@ -68,7 +70,9 @@ fn parse_file_dispatches_png_with_multiple_qrs() {
     }
     let png = save_png(&canvas);
 
-    let secrets = parse_file(png.path()).expect("must parse multi-QR png");
+    let secrets = parse_file(png.path())
+        .expect("must parse multi-QR png")
+        .accounts;
     let secrets_set: std::collections::HashSet<_> =
         secrets.iter().map(|s| s.secret.as_str()).collect();
     assert!(secrets_set.contains("DISCORDFAKEAAAAA"));
@@ -102,7 +106,9 @@ fn parse_file_dispatches_zip_of_qr_images() {
     }
     writer.finish().expect("finish zip");
 
-    let secrets = parse_file(zip_file.path()).expect("must parse zip");
+    let secrets = parse_file(zip_file.path())
+        .expect("must parse zip")
+        .accounts;
     let secrets_set: std::collections::HashSet<_> =
         secrets.iter().map(|s| s.secret.as_str()).collect();
     assert!(secrets_set.contains("DISCORDFAKEAAAAA"));
@@ -115,7 +121,7 @@ fn parse_file_dispatches_text_with_otpauth_uris() {
     let text = format!("{URI_DISCORD}\n{URI_NETLIFY}\n");
     let mut f = NamedTempFile::with_suffix(".txt").expect("tmp");
     f.write_all(text.as_bytes()).expect("write");
-    let secrets = parse_file(f.path()).expect("must parse text uris");
+    let secrets = parse_file(f.path()).expect("must parse text uris").accounts;
     assert_eq!(secrets.len(), 2);
     let secrets_set: std::collections::HashSet<_> =
         secrets.iter().map(|s| s.secret.as_str()).collect();
@@ -139,7 +145,9 @@ fn parse_bytes_routes_image_without_touching_disk() {
     let mut buf = std::io::Cursor::new(Vec::new());
     img.write_to(&mut buf, image::ImageFormat::Png)
         .expect("encode");
-    let secrets = parse_bytes("anything.png", &buf.into_inner()).expect("must parse png bytes");
+    let secrets = parse_bytes("anything.png", &buf.into_inner())
+        .expect("must parse png bytes")
+        .accounts;
     assert_eq!(secrets.len(), 1);
     assert_eq!(secrets[0].secret, "DISCORDFAKEAAAAA");
 }
@@ -163,7 +171,9 @@ fn parse_file_text_with_migration_uri_expands_to_all_accounts() {
     let mut f = NamedTempFile::with_suffix(".txt").expect("tmp");
     f.write_all(migration_uri.as_bytes()).expect("write");
 
-    let secrets = parse_file(f.path()).expect("must expand migration uri from txt");
+    let secrets = parse_file(f.path())
+        .expect("must expand migration uri from txt")
+        .accounts;
     assert!(
         secrets.len() >= 2,
         "demo migration encodes multiple accounts; got {}",
@@ -197,7 +207,9 @@ fn parse_file_zip_with_json_entry_is_decoded_recursively() {
 
     writer.finish().expect("finish zip");
 
-    let secrets = parse_file(zip_file.path()).expect("must decode mixed-format zip");
+    let secrets = parse_file(zip_file.path())
+        .expect("must decode mixed-format zip")
+        .accounts;
     let secrets_set: std::collections::HashSet<_> =
         secrets.iter().map(|s| s.secret.as_str()).collect();
     assert!(
@@ -229,49 +241,39 @@ fn parse_file_zip_ignores_non_image_entries() {
     writer.write_all(&buf.into_inner()).expect("write");
     writer.finish().expect("finish");
 
-    let secrets = parse_file(zip_file.path()).expect("must parse zip");
+    let secrets = parse_file(zip_file.path())
+        .expect("must parse zip")
+        .accounts;
     assert_eq!(secrets.len(), 1);
     assert_eq!(secrets[0].secret, "DISCORDFAKEAAAAA");
 }
 
-// ── is_multi_otpauth_paste ──────────────────────────────────────────────
-// The detector that disambiguates "user pasted one URI" from "user
-// pasted N URIs (Ente-style)". Both the TUI's AddForm Enter handler
-// and the desktop app's add_from_uri command consult it. Edge cases
-// matter: a single URI with a trailing newline mustn't be promoted
-// to a list, and prose followed by one URI mustn't either.
+// ── parse_input ─────────────────────────────────────────────────────────
+// What the "add" field of the TUI and of the desktop app receives. How many
+// accounts it holds decides between naming one and importing several.
 
-#[test]
-fn is_multi_otpauth_paste_single_uri_is_false() {
-    assert!(!is_multi_otpauth_paste(URI_DISCORD));
+fn accounts_in(input: &str) -> usize {
+    parse_input(input).map_or(0, |import| import.accounts.len())
 }
 
 #[test]
-fn is_multi_otpauth_paste_single_uri_with_trailing_newline_is_false() {
-    let one = format!("{URI_DISCORD}\n");
-    assert!(!is_multi_otpauth_paste(&one));
+fn a_single_uri_is_one_account_even_with_a_trailing_newline() {
+    assert_eq!(accounts_in(&format!("{URI_DISCORD}\n")), 1);
 }
 
 #[test]
-fn is_multi_otpauth_paste_two_uris_is_true() {
-    let two = format!("{URI_DISCORD}\n{URI_NETLIFY}");
-    assert!(is_multi_otpauth_paste(&two));
+fn text_around_a_uri_is_ignored() {
+    let noisy = format!("Here are my codes:\n{URI_DISCORD}");
+    assert_eq!(accounts_in(&noisy), 1);
 }
 
 #[test]
-fn is_multi_otpauth_paste_blank_input_is_false() {
-    assert!(!is_multi_otpauth_paste(""));
-    assert!(!is_multi_otpauth_paste("   \n  \n"));
-}
-
-#[test]
-fn is_multi_otpauth_paste_ignores_non_otpauth_lines() {
-    let one_with_noise = format!("Here are my codes:\n{URI_DISCORD}");
-    assert!(!is_multi_otpauth_paste(&one_with_noise));
-}
-
-#[test]
-fn is_multi_otpauth_paste_handles_indented_lines() {
+fn indented_uris_are_all_read() {
     let two = format!("  {URI_DISCORD}\n\t{URI_NETLIFY}");
-    assert!(is_multi_otpauth_paste(&two));
+    assert_eq!(accounts_in(&two), 2);
+}
+
+#[test]
+fn blank_input_is_an_error() {
+    assert!(parse_input("   \n  \n").is_err());
 }

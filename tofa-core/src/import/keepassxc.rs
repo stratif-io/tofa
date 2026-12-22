@@ -1,82 +1,55 @@
-use crate::qr::{parse_uri, OtpMeta, OtpSecret};
+use super::{otpauth, Candidate, Import};
 
-/// Parse a KeePassXC CSV export. Expects the standard column layout:
-/// `Group,Title,Username,Password,URL,Notes,TOTP,Icon,Modified Time,Created`
-/// The `TOTP` column may hold an `otpauth://` URI or a bare base32 secret.
-pub fn parse(csv: &str) -> Result<Vec<OtpSecret>, String> {
-    let mut lines = csv.lines();
+/// A KeePassXC CSV export:
+/// `Group,Title,Username,Password,URL,Notes,TOTP,Icon,Modified Time,Created`.
+/// The `TOTP` column holds an `otpauth://` URI or a bare secret.
+pub(super) fn read(csv: &str, import: &mut Import) -> Result<(), String> {
+    let mut records = records(csv).into_iter();
+    let header = records.next().ok_or("KeePassXC CSV: empty file")?;
+    let column = |name: &str| header.iter().position(|c| c.eq_ignore_ascii_case(name));
+    let totp = column("TOTP").ok_or("KeePassXC CSV: no 'TOTP' column in header")?;
+    let title = column("Title").unwrap_or(1);
 
-    // Consume header row
-    let header = lines.next().ok_or("KeePassXC CSV: empty file")?;
-    let totp_col =
-        find_column(header, "TOTP").ok_or("KeePassXC CSV: no 'TOTP' column in header")?;
-    let title_col = find_column(header, "Title").unwrap_or(1);
-
-    let mut otps = Vec::new();
-    for line in lines {
-        let fields = split_csv_line(line);
-        let totp = fields.get(totp_col).map(|s| s.as_str()).unwrap_or("");
-        if totp.is_empty() {
-            continue;
-        }
-
-        let otp = if totp.starts_with("otpauth://") {
-            parse_uri(totp).map_err(|e| e.to_string())?
-        } else {
-            let title = fields.get(title_col).cloned().unwrap_or_default();
-            OtpSecret {
-                secret: totp.to_uppercase(),
-                meta: OtpMeta {
-                    issuer: if title.is_empty() { None } else { Some(title) },
-                    account: None,
-                    algorithm: None,
-                    digits: None,
-                    period: None,
+    for record in records {
+        let field = |at: usize| record.get(at).cloned().unwrap_or_default();
+        if field(totp).starts_with("otpauth://") {
+            otpauth::read_all(&field(totp), import);
+        } else if !field(totp).trim().is_empty() {
+            import.add(
+                "TOTP",
+                Candidate {
+                    issuer: Some(field(title)),
+                    secret: Some(field(totp)),
+                    ..Candidate::default()
                 },
-            }
-        };
-        otps.push(otp);
+            );
+        }
     }
-
-    if otps.is_empty() {
-        Err("No TOTP entries found in KeePassXC CSV export.".to_string())
-    } else {
-        Ok(otps)
-    }
+    Ok(())
 }
 
-fn find_column(header: &str, name: &str) -> Option<usize> {
-    split_csv_line(header)
-        .into_iter()
-        .position(|col| col.eq_ignore_ascii_case(name))
-}
-
-/// Minimal RFC 4180 CSV field splitter: handles double-quoted fields with
-/// embedded commas and escaped quotes (`""`).
-fn split_csv_line(line: &str) -> Vec<String> {
-    let mut fields = Vec::new();
-    let mut field = String::new();
-    let mut in_quotes = false;
-    let mut chars = line.chars().peekable();
-
+/// RFC 4180: a quoted field may hold commas, line breaks and `""` for a quote,
+/// so records cannot be told apart by looking at lines.
+fn records(csv: &str) -> Vec<Vec<String>> {
+    let mut records = vec![vec![String::new()]];
+    let mut quoted = false;
+    let mut chars = csv.chars().peekable();
     while let Some(c) = chars.next() {
+        let record = records.last_mut().expect("there is always a record");
+        let field = record.last_mut().expect("there is always a field");
         match c {
-            '"' if in_quotes => {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    field.push('"');
-                } else {
-                    in_quotes = false;
-                }
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
             }
-            '"' => in_quotes = true,
-            ',' if !in_quotes => {
-                fields.push(field.clone());
-                field.clear();
-            }
+            '"' if quoted => quoted = false,
+            '"' if field.is_empty() => quoted = true,
+            ',' if !quoted => record.push(String::new()),
+            '\n' if !quoted => records.push(vec![String::new()]),
+            '\r' if !quoted => {}
             _ => field.push(c),
         }
     }
-    fields.push(field);
-    fields
+    records.retain(|record| record.iter().any(|field| !field.is_empty()));
+    records
 }

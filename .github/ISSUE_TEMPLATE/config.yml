@@ -1,0 +1,7 @@
+contact_links:
+  - name: Security issue
+    url: https://github.com/stratif-io/tofa/security/advisories/new
+    about: Please report it in private.
+  - name: Question or idea
+    url: https://github.com/stratif-io/tofa/discussions
+    about: Anything that is not a bug.

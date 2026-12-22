@@ -20,8 +20,8 @@ vault and is covered in the [project README](https://github.com/stratif-io/tofa)
 
 - **[Getting started](./getting-started/installation.md)** — install, create a
   vault, add your first account.
-- **[CLI reference](./reference/overview.md)** — every subcommand, with flags
-  auto-synced to the source.
+- **[CLI reference](./reference/overview.md)** — every subcommand, with options
+  taken from the source.
 - **[Recipes](./recipes/import-from-aegis.md)** — common workflows like
   importing from Aegis or scripting with `TOFA_PASSPHRASE`.
 - **[Security model](./security.md)** — what the vault protects, and how.

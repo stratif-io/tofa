@@ -1,7 +1,6 @@
 ---
 import Install from './Install';
-import { githubRepoUrl, getLatestDmgUrl } from '../lib/github';
-const dmgUrl = await getLatestDmgUrl();
+import { githubRepoUrl } from '../lib/github';
 ---
 <section id="install" class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
   <div class="mb-8">
@@ -9,9 +8,9 @@ const dmgUrl = await getLatestDmgUrl();
       One line. <span class="italic font-medium text-brand">You're done.</span>
     </h2>
   </div>
-  <Install client:visible dmgUrl={dmgUrl} />
+  <Install client:visible />
   <p class="mt-5 text-xs text-text-subtle">
-    macOS: TOFA isn't notarized yet, so macOS quarantines it on first launch.
+    macOS: TOFA isn't notarized yet, so macOS refuses to open it the first time.
     See the <a class="text-brand underline underline-offset-2" data-umami-event="link-install-unsigned-build" href="https://docs.tofa.stratif.io/security.html#unsigned-build">unsigned-build note</a> for the one-line fix.
   </p>
   <div class="mt-8 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-4">
@@ -21,7 +20,6 @@ const dmgUrl = await getLatestDmgUrl();
     <a
       href={githubRepoUrl}
       data-umami-event="cta-install-star-button"
-      aria-label="Star TOFA on GitHub"
       class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-tofa-md bg-surface border border-border text-text text-sm font-medium hover:border-brand transition-colors"
     >
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

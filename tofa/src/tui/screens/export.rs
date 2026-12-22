@@ -7,9 +7,9 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph},
     Frame,
 };
-use tofa_core::store::Vault;
+use tofa_core::VaultEntry;
 
-pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
+pub fn render(f: &mut Frame, area: Rect, state: &AppState, entries: &[VaultEntry]) {
     let box_h = area.height.saturating_sub(4).max(8);
     // 78 inner cells fit the full footer hint; clamp to terminal width.
     let box_w = area.width.min(80);
@@ -59,7 +59,6 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
         chunks[0],
     );
 
-    let entries = vault.entries();
     let items: Vec<ListItem> = entries
         .iter()
         .enumerate()

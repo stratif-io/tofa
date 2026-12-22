@@ -1,0 +1,23 @@
+name: Import from another authenticator
+description: Ask for a format that TOFA does not read yet
+labels: [enhancement]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: Authenticator
+      placeholder: Its name and version
+    validations:
+      required: true
+  - type: input
+    id: export
+    attributes:
+      label: How to export from it
+      placeholder: Settings → Backup → Export
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: What the file looks like
+      description: Made with invented accounts, or with every secret replaced. Never paste a real one.

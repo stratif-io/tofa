@@ -1,0 +1,40 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please check that no secret, QR code or `otpauth://` URI of yours is in what you paste.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Command (tofa …)
+        - Terminal interface (tofa)
+        - macOS app
+        - Site or documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `tofa --version` prints, or what *About* shows in the app
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26.2 on Apple silicon, Ubuntu 26.04 with Wayland…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happens
+      description: What you did, what you expected, and what you got instead
+    validations:
+      required: true

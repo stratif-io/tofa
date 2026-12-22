@@ -1,6 +1,7 @@
-use crate::cli::{find_entry, open_vault, read_passphrase, CliResult};
+use crate::cli::{find_entry, unlock, CliResult};
 use clap::Args;
 use std::path::PathBuf;
+use tofa_core::QrError;
 
 #[derive(Args)]
 pub struct QrArgs {
@@ -24,8 +25,7 @@ pub struct QrArgs {
 }
 
 pub fn run(args: QrArgs, vault_path: PathBuf) -> CliResult {
-    let pass = read_passphrase("Passphrase: ")?;
-    let vault = open_vault(&vault_path, &pass)?;
+    let (vault, _) = unlock(&vault_path)?;
 
     if args.multi {
         // --multi: write one otpauth:// PNG per entry into --output-dir.
@@ -56,22 +56,26 @@ pub fn run(args: QrArgs, vault_path: PathBuf) -> CliResult {
     let uri = if args.all {
         // build_selection_uri picks the right format: a single otpauth:// when
         // there's exactly one entry, otpauth-migration:// when multiple all-30s
-        // entries, and refuses with NonStandardPeriod when a multi-selection
-        // includes a non-30s entry that the migration format can't carry.
-        let entries: Vec<_> = vault.entries().to_vec();
-        tofa_core::build_selection_uri(&entries).map_err(|e| e.to_string())?
+        // entries, and refuses with NonStandardCodes when a multi-selection
+        // includes an entry that the migration format can't carry.
+        tofa_core::build_selection_uri(vault.entries()).map_err(|e| e.to_string())?
     } else {
         let name = args.name.as_deref().ok_or("provide a name or --all")?;
         let (_, entry) = find_entry(&vault, name)?;
         tofa_core::qr::build_otpauth_uri(entry)
     };
 
-    if let Some(out_path) = args.output {
-        tofa_core::uri_to_qr_png(&uri, &out_path)
-            .map_err(|e| format!("PNG generation failed: {e}"))?;
-        eprintln!("QR saved to {}", out_path.display());
+    let too_much = |error| match error {
+        QrError::TooMuchData => "These accounts do not fit in one QR code. \
+             Use --all --multi --output-dir <DIR> for one QR code each."
+            .to_string(),
+        other => other.to_string(),
+    };
+    if let Some(path) = args.output {
+        tofa_core::uri_to_qr_png(&uri, &path).map_err(too_much)?;
+        eprintln!("QR saved to {}", path.display());
     } else {
-        for line in tofa_core::uri_to_qr_lines(&uri) {
+        for line in tofa_core::uri_to_qr_lines(&uri).map_err(too_much)? {
             println!("{line}");
         }
     }

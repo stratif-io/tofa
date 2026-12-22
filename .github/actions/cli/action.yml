@@ -1,0 +1,32 @@
+name: CLI
+description: Builds and packs the CLI for one target, then installs and drives it like a user
+
+inputs:
+  target:
+    description: The Rust target to build
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/rust
+      with:
+        targets: ${{ inputs.target }}
+        cache: cli-${{ inputs.target }}
+
+    - name: Build and pack
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: scripts/package-cli.sh "$TARGET"
+
+    - name: Install expect
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -qq expect
+
+    # The machines that build for Intel Macs are not Intel Macs.
+    - name: Install and drive
+      if: inputs.target != 'x86_64-apple-darwin'
+      shell: bash
+      run: scripts/test-install.sh

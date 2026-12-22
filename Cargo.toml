@@ -1,3 +1,24 @@
 [workspace]
 members = ["tofa-core", "tofa", "tofa-app/src-tauri", "xtask"]
+# The app needs the libraries of the desktop, and on macOS its `Tofa` would
+# overwrite the `tofa` of the CLI. Name it to build it: `cargo build -p tofa-app`.
+default-members = ["tofa-core", "tofa", "xtask"]
 resolver = "2"
+
+# Argon2 is slow by design and image decoding is heavy: unoptimised, they make
+# the test suite six times slower. Our own crates stay unoptimised.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.rqrr]
+opt-level = 3
+
+# What people download carries no debug symbols.
+[profile.release]
+strip = true

@@ -1,49 +1,19 @@
-use crate::qr::{OtpMeta, OtpSecret};
+use super::{candidate::text, Candidate, Import};
+use serde_json::Value;
 
-/// Parse a Raivo OTP JSON export (root array; `digits` and `timer` are strings).
-pub fn parse(entries: &[serde_json::Value]) -> Result<Vec<OtpSecret>, String> {
-    let mut otps = Vec::new();
+/// Raivo calls the period `timer`, and writes its numbers as strings.
+pub(super) fn read(entries: &[Value], import: &mut Import) {
     for e in entries {
-        if e["kind"].as_str().map(|t| t.to_uppercase()) != Some("TOTP".to_string()) {
-            continue;
-        }
-
-        let secret = e["secret"].as_str().unwrap_or("").to_string();
-        if secret.is_empty() {
-            continue;
-        }
-
-        let issuer = e["issuer"].as_str().unwrap_or("").to_string();
-        let account = e["account"].as_str().unwrap_or("").to_string();
-
-        // Raivo stores digits and timer as strings
-        let digits: Option<u8> = e["digits"].as_str().and_then(|s| s.parse().ok());
-        let period: Option<u32> = e["timer"].as_str().and_then(|s| s.parse().ok());
-        let algorithm = e["algorithm"].as_str().map(String::from);
-
-        otps.push(OtpSecret {
-            secret,
-            meta: OtpMeta {
-                issuer: if issuer.is_empty() {
-                    None
-                } else {
-                    Some(issuer)
-                },
-                account: if account.is_empty() {
-                    None
-                } else {
-                    Some(account)
-                },
-                algorithm,
-                digits,
-                period,
+        import.add(
+            e["kind"].as_str().unwrap_or(""),
+            Candidate {
+                issuer: text(&e["issuer"]),
+                account: text(&e["account"]),
+                secret: text(&e["secret"]),
+                algorithm: text(&e["algorithm"]),
+                digits: text(&e["digits"]),
+                period: text(&e["timer"]),
             },
-        });
-    }
-
-    if otps.is_empty() {
-        Err("No TOTP entries found in Raivo export.".to_string())
-    } else {
-        Ok(otps)
+        );
     }
 }

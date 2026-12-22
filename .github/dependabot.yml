@@ -24,8 +24,9 @@ updates:
     groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
     commit-message: { prefix: build, include: scope }
 
+  # Without the delay: an image that is maintained is rebuilt every week, so it would always
+  # be too recent, and the one proposed would be the last that nobody rebuilds any more.
   - package-ecosystem: docker
     directory: /landing
     schedule: { interval: weekly }
-    cooldown: { default-days: 7 }
     commit-message: { prefix: build, include: scope }

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.1](https://github.com/stratif-io/tofa/compare/v0.13.0...v0.13.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **core:** read every QR code of a crowded picture, and no longer crash on some ([#156](https://github.com/stratif-io/tofa/issues/156)) ([27a58d7](https://github.com/stratif-io/tofa/commit/27a58d744accd9c669b4f5cbf77553c29e8dd633))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * tofa-core bumped from 0.12.0 to 0.12.1
+
 ## [0.13.0](https://github.com/stratif-io/tofa/compare/v0.12.2...v0.13.0) (2026-12-22)
 
 

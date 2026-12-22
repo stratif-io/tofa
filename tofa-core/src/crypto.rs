@@ -2,7 +2,7 @@
 
 use aes_gcm::{
     aead::{Aead, KeyInit},
-    Aes256Gcm, Key, Nonce,
+    Aes256Gcm,
 };
 use argon2::{Algorithm, Argon2, Params, Version};
 use rand::{rngs::SysRng, TryRng};
@@ -141,8 +141,8 @@ pub fn encrypt(format: Format, passphrase: &str, plaintext: &[u8]) -> Result<Vec
     out.extend_from_slice(&nonce);
 
     let key = derive_key(passphrase, &salt, cost)?;
-    let sealed = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
-        .encrypt(Nonce::from_slice(&nonce), plaintext)
+    let sealed = Aes256Gcm::new((&*key).into())
+        .encrypt((&nonce).into(), plaintext)
         .map_err(|_| CryptoError::Encrypt)?;
     out.extend_from_slice(&sealed);
     Ok(out)
@@ -163,10 +163,11 @@ pub fn decrypt(passphrase: &str, blob: &[u8]) -> Result<(Zeroizing<Vec<u8>>, For
     }
     let (salt, rest) = rest.split_at(SALT_LEN);
     let (nonce, sealed) = rest.split_at(NONCE_LEN);
+    let nonce = nonce.try_into().expect("twelve bytes");
 
     let key = derive_key(passphrase, salt, cost)?;
-    let plaintext = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
-        .decrypt(Nonce::from_slice(nonce), sealed)
+    let plaintext = Aes256Gcm::new((&*key).into())
+        .decrypt(nonce, sealed)
         .map_err(|_| CryptoError::Decrypt)?;
     Ok((Zeroizing::new(plaintext), format))
 }

@@ -1,7 +1,5 @@
-import * as matchers from '@testing-library/jest-dom/matchers';
-import { beforeEach, expect } from 'vitest';
-
-expect.extend(matchers);
+import '@testing-library/jest-dom/vitest';
+import { beforeEach } from 'vitest';
 
 // happy-dom@20 ships an empty `{}` as localStorage instead of a real Storage.
 // Replace it with a tiny in-memory shim so component code that touches

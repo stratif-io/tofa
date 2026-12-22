@@ -17,7 +17,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/stratif-io/tofa-landing
-  SERVER: ubuntu@ns3150446.ip-51-83-100.eu
+  VERSION: ${{ github.sha }}
   # Asking the server for its key at each deployment would trust whoever answers.
   SERVER_KEY: ns3150446.ip-51-83-100.eu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/BuZcpaKveqT1CUv1/QDGUPgKTp3Z5E6wApp5EzdFj
 
@@ -53,12 +53,17 @@ jobs:
           context: landing
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ env.IMAGE }}:latest
           build-args: |
             PUBLIC_UMAMI_WEBSITE_ID=${{ secrets.TOFA_UMAMI_WEBSITE_ID }}
           cache-from: type=gha,scope=landing
           cache-to: type=gha,mode=max,scope=landing
+      - name: Start it here first, as on the server
+        working-directory: landing
+        run: |
+          docker network create stratifio-net
+          docker compose up --detach --wait
 
   deploy:
     name: Put it online
@@ -81,7 +86,9 @@ jobs:
           curl -fsSLI --retry 60 --retry-delay 30 --retry-all-errors -o /dev/null \
             https://github.com/stratif-io/tofa/releases/latest/download/Tofa.dmg
       - name: Replace the site
+        working-directory: landing
         env:
+          DOCKER_HOST: ssh://ubuntu@ns3150446.ip-51-83-100.eu
           SSH_KEY: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
@@ -90,9 +97,10 @@ jobs:
           eval "$(ssh-agent)" > /dev/null
           ssh-add -q - <<< "$SSH_KEY"
 
-          ssh "$SERVER" docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
-          ssh "$SERVER" docker pull --quiet "$IMAGE:$GITHUB_SHA"
-          ssh "$SERVER" docker logout ghcr.io
-          ssh "$SERVER" bash -s -- "$IMAGE:$GITHUB_SHA" < landing/scripts/replace-site.sh
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
+          docker compose pull --quiet
+          docker compose up --detach --wait
+          # Only the images of this site: the server runs others.
+          docker image prune -af --filter label=io.stratif.site=tofa
       - name: See it as visitors do
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null https://tofa.stratif.io/

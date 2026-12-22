@@ -11,7 +11,7 @@ COPY . .
 RUN npm run build
 
 FROM nginx:1.31-alpine
-# How scripts/replace-site.sh tells the images of this site from the others on the server.
+# How a deployment tells the images of this site from the others on the server.
 LABEL io.stratif.site=tofa
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html

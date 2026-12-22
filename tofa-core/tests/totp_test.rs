@@ -90,3 +90,29 @@ fn sha256_generates_code() {
     assert_eq!(code.len(), 6);
     assert!(code.chars().all(|c| c.is_ascii_digit()));
 }
+
+const RFC_SECRET: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+#[test]
+fn a_period_of_zero_is_an_error_not_a_panic() {
+    assert!(generate_code_at(&entry_with(RFC_SECRET, 0, 6, "SHA1"), 59).is_err());
+}
+
+#[test]
+fn a_period_of_zero_leaves_no_time_on_the_clock() {
+    assert_eq!(
+        seconds_remaining(&entry_with(RFC_SECRET, 0, 6, "SHA1"), 59),
+        0
+    );
+}
+
+#[test]
+fn more_digits_than_a_code_can_hold_is_an_error_not_a_panic() {
+    assert!(generate_code_at(&entry_with(RFC_SECRET, 30, 255, "SHA1"), 59).is_err());
+}
+
+#[test]
+fn a_secret_written_in_groups_gives_the_same_code() {
+    let grouped = entry("gezd gnbv-gy3t qojq gezd gnbv-gy3t qojq====");
+    assert_eq!(generate_code_at(&grouped, 59).unwrap(), "287082");
+}

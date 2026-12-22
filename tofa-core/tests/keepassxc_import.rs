@@ -10,7 +10,9 @@ fn fixture_text(name: &str) -> String {
 #[test]
 fn keepassxc_parses_three_totp_entries() {
     let csv = fixture_text("keepassxc-fake.csv");
-    let entries = parse_csv(&csv).expect("should parse KeePassXC CSV");
+    let entries = parse_csv(&csv)
+        .expect("should parse KeePassXC CSV")
+        .accounts;
     assert_eq!(
         entries.len(),
         3,
@@ -21,7 +23,7 @@ fn keepassxc_parses_three_totp_entries() {
 #[test]
 fn keepassxc_shopify_entry() {
     let csv = fixture_text("keepassxc-fake.csv");
-    let entries = parse_csv(&csv).unwrap();
+    let entries = parse_csv(&csv).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Shopify"))
@@ -35,7 +37,7 @@ fn keepassxc_shopify_entry() {
 #[test]
 fn keepassxc_flyio_entry_has_non_default_params() {
     let csv = fixture_text("keepassxc-fake.csv");
-    let entries = parse_csv(&csv).unwrap();
+    let entries = parse_csv(&csv).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("Fly.io"))
@@ -48,7 +50,7 @@ fn keepassxc_flyio_entry_has_non_default_params() {
 #[test]
 fn keepassxc_bare_secret_entry() {
     let csv = fixture_text("keepassxc-fake.csv");
-    let entries = parse_csv(&csv).unwrap();
+    let entries = parse_csv(&csv).unwrap().accounts;
     let e = entries
         .iter()
         .find(|e| e.meta.issuer.as_deref() == Some("DigitalOcean"))

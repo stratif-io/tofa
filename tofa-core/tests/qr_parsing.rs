@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use tofa_core::{
-    qr::{parse_input, parse_migration, scan_qr_uri},
+    import::{parse_file, parse_input},
+    qr::scan_all_qr_uris,
     store::VaultEntry,
     totp::generate_code_at,
 };
@@ -40,14 +41,20 @@ const DEMO_MIGRATION_8DIGIT_SECRET: &str = "DEMOEIGHTAAAAAAA";
 #[test]
 fn standard_qr_parses_secret() {
     let path = fixture("demo_standard.png");
-    let otp = parse_input(&path.to_string_lossy()).expect("should parse standard QR");
+    let otp = parse_file(&path)
+        .expect("should parse standard QR")
+        .accounts
+        .remove(0);
     assert_eq!(otp.secret, DEMO_SECRET);
 }
 
 #[test]
 fn standard_qr_parses_metadata() {
     let path = fixture("demo_standard.png");
-    let otp = parse_input(&path.to_string_lossy()).expect("should parse standard QR");
+    let otp = parse_file(&path)
+        .expect("should parse standard QR")
+        .accounts
+        .remove(0);
     assert_eq!(otp.meta.issuer.as_deref(), Some("Authelia"));
     assert_eq!(otp.meta.account.as_deref(), Some("demo"));
     assert_eq!(otp.meta.algorithm.as_deref(), Some("SHA1"));
@@ -58,7 +65,10 @@ fn standard_qr_parses_metadata() {
 #[test]
 fn standard_qr_generates_valid_code() {
     let path = fixture("demo_standard.png");
-    let otp = parse_input(&path.to_string_lossy()).expect("should parse standard QR");
+    let otp = parse_file(&path)
+        .expect("should parse standard QR")
+        .accounts
+        .remove(0);
     let code = generate_code_at(&entry_from_otp(&otp), 1_000_000).expect("should generate code");
     assert_eq!(code.len(), 6, "code must be 6 digits");
     assert!(
@@ -70,13 +80,15 @@ fn standard_qr_generates_valid_code() {
 #[test]
 fn migration_qr_detects_five_accounts() {
     let uri = scan_migration_uri();
-    let accounts = parse_migration(&uri).expect("should parse migration QR");
+    let accounts = parse_input(&uri)
+        .expect("should parse migration QR")
+        .accounts;
     assert_eq!(accounts.len(), 4, "demo migration QR has 4 accounts");
 }
 
 #[test]
 fn migration_qr_totp_sha1_account() {
-    let accounts = parse_migration(&scan_migration_uri()).unwrap();
+    let accounts = parse_input(&scan_migration_uri()).unwrap().accounts;
     let acc = accounts
         .iter()
         .find(|a| a.meta.issuer.as_deref() == Some("Demo TOTP SHA1"))
@@ -87,7 +99,7 @@ fn migration_qr_totp_sha1_account() {
 
 #[test]
 fn migration_qr_8digit_account() {
-    let accounts = parse_migration(&scan_migration_uri()).unwrap();
+    let accounts = parse_input(&scan_migration_uri()).unwrap().accounts;
     let acc = accounts
         .iter()
         .find(|a| a.meta.issuer.as_deref() == Some("Demo TOTP 8-digit"))
@@ -105,9 +117,9 @@ fn migration_and_standard_qr_have_distinct_secrets() {
     // single-entry QR and the SHA1 account inside the migration QR must
     // therefore decode to different secrets and produce different codes.
     let standard_path = fixture("demo_standard.png");
-    let standard = parse_input(&standard_path.to_string_lossy()).unwrap();
+    let standard = parse_file(&standard_path).unwrap().accounts.remove(0);
 
-    let accounts = parse_migration(&scan_migration_uri()).unwrap();
+    let accounts = parse_input(&scan_migration_uri()).unwrap().accounts;
     let migration = accounts
         .iter()
         .find(|a| a.meta.issuer.as_deref() == Some("Demo TOTP SHA1"))
@@ -129,7 +141,9 @@ fn migration_and_standard_qr_have_distinct_secrets() {
 
 fn scan_migration_uri() -> String {
     let path = ga_fixture("demo_migration.png");
-    scan_qr_uri(&path).expect("should decode migration QR image")
+    scan_all_qr_uris(&path)
+        .expect("should decode migration QR image")
+        .remove(0)
 }
 
 fn assert_valid_code(otp: &tofa_core::qr::OtpSecret) {

@@ -1,3 +1,5 @@
+//! Argon2id turns the passphrase into a key, AES-256-GCM seals the vault with it.
+
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Key, Nonce,
@@ -8,28 +10,101 @@ use thiserror::Error;
 use zeroize::Zeroizing;
 
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum CryptoError {
     #[error("encryption failed")]
     Encrypt,
-    #[error("decryption failed — wrong passphrase or corrupted vault")]
+    #[error("wrong passphrase, or the vault file is damaged")]
     Decrypt,
-    #[error("vault file is too short or corrupted")]
+    #[error("this file is not a tofa vault, or it is damaged")]
     InvalidFormat,
+    #[error("this vault was written by a newer version of tofa: update tofa to open it")]
+    TooRecent,
     #[error("key derivation failed: {0}")]
     Argon2(String),
 }
 
+/// The layouts a vault file may have.
+///
+/// A file keeps the layout it was read in, so that an older tofa on the same
+/// machine can still open it. New vaults and new passphrases use the latest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Format {
+    /// `[ salt 32 ][ nonce 12 ][ sealed ]`, written up to tofa 0.12. Nothing in
+    /// the file says how its key was derived, so that can never change.
+    Bare,
+    /// `[ "TOFAVLT" ][ 2 ][ cost 12 ][ salt 32 ][ nonce 12 ][ sealed ]`.
+    /// Changing any of these bytes changes the key or the nonce, so a header
+    /// that was tampered with opens nothing.
+    #[default]
+    Versioned,
+}
+
+const MAGIC: &[u8] = b"TOFAVLT";
+const VERSION: u8 = 2;
+const COST_LEN: usize = 12;
 const SALT_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
 
-#[cfg(not(test))]
-const ARGON2_M_COST: u32 = 32768; // 32 MiB — ~300ms on modern hardware
+/// What deriving a key costs: to us once, to an attacker at every guess.
+#[derive(Clone, Copy)]
+struct Cost {
+    memory_kib: u32,
+    passes: u32,
+    lanes: u32,
+}
 
-#[cfg(test)]
-const ARGON2_M_COST: u32 = 4096; // reduced for test speed
+impl Cost {
+    const BARE: Self = Self {
+        memory_kib: 32 * 1024,
+        passes: 3,
+        lanes: 1,
+    };
+    const VERSIONED: Self = Self {
+        memory_kib: 64 * 1024,
+        passes: 3,
+        lanes: 1,
+    };
+    /// Anyone can write a header, and it is read before the passphrase is
+    /// checked: past these bounds it only aims at exhausting the machine.
+    const MAX: Self = Self {
+        memory_kib: 1024 * 1024,
+        passes: 32,
+        lanes: 16,
+    };
 
-pub fn derive_key(passphrase: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, CryptoError> {
-    let params = Params::new(ARGON2_M_COST, 3, 1, Some(32))
+    fn to_bytes(self) -> [u8; COST_LEN] {
+        let mut bytes = [0; COST_LEN];
+        bytes[..4].copy_from_slice(&self.memory_kib.to_le_bytes());
+        bytes[4..8].copy_from_slice(&self.passes.to_le_bytes());
+        bytes[8..].copy_from_slice(&self.lanes.to_le_bytes());
+        bytes
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Result<Self, CryptoError> {
+        let number = |at: usize| {
+            let field = bytes.get(at..at + 4).ok_or(CryptoError::InvalidFormat)?;
+            Ok(u32::from_le_bytes(field.try_into().expect("four bytes")))
+        };
+        let cost = Self {
+            memory_kib: number(0)?,
+            passes: number(4)?,
+            lanes: number(8)?,
+        };
+        let reasonable = cost.memory_kib <= Self::MAX.memory_kib
+            && cost.passes <= Self::MAX.passes
+            && cost.lanes <= Self::MAX.lanes;
+        reasonable.then_some(cost).ok_or(CryptoError::InvalidFormat)
+    }
+}
+
+fn derive_key(
+    passphrase: &str,
+    salt: &[u8],
+    cost: Cost,
+) -> Result<Zeroizing<[u8; 32]>, CryptoError> {
+    let params = Params::new(cost.memory_kib, cost.passes, cost.lanes, Some(32))
         .map_err(|e| CryptoError::Argon2(e.to_string()))?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut key = Zeroizing::new([0u8; 32]);
@@ -39,43 +114,53 @@ pub fn derive_key(passphrase: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, 
     Ok(key)
 }
 
-/// Encrypts plaintext with a passphrase.
-/// Output format: [ salt 32B ][ nonce 12B ][ ciphertext + GCM tag 16B ]
-pub fn encrypt(passphrase: &str, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
+/// Seal `plaintext` with a passphrase, under a fresh salt and nonce.
+pub fn encrypt(format: Format, passphrase: &str, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let mut salt = [0u8; SALT_LEN];
-    let mut nonce_bytes = [0u8; NONCE_LEN];
+    let mut nonce = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut salt);
-    OsRng.fill_bytes(&mut nonce_bytes);
+    OsRng.fill_bytes(&mut nonce);
 
-    let key = derive_key(passphrase, &salt)?;
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()));
-    let nonce = Nonce::from_slice(&nonce_bytes);
-
-    let ciphertext = cipher
-        .encrypt(nonce, plaintext)
-        .map_err(|_| CryptoError::Encrypt)?;
-
-    let mut out = Vec::with_capacity(SALT_LEN + NONCE_LEN + ciphertext.len());
+    let mut out = Vec::new();
+    let cost = match format {
+        Format::Bare => Cost::BARE,
+        Format::Versioned => {
+            out.extend_from_slice(MAGIC);
+            out.push(VERSION);
+            out.extend_from_slice(&Cost::VERSIONED.to_bytes());
+            Cost::VERSIONED
+        }
+    };
     out.extend_from_slice(&salt);
-    out.extend_from_slice(&nonce_bytes);
-    out.extend_from_slice(&ciphertext);
+    out.extend_from_slice(&nonce);
+
+    let key = derive_key(passphrase, &salt, cost)?;
+    let sealed = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
+        .encrypt(Nonce::from_slice(&nonce), plaintext)
+        .map_err(|_| CryptoError::Encrypt)?;
+    out.extend_from_slice(&sealed);
     Ok(out)
 }
 
-/// Decrypts a blob produced by `encrypt`. Returns plaintext or error.
-pub fn decrypt(passphrase: &str, blob: &[u8]) -> Result<Vec<u8>, CryptoError> {
-    if blob.len() < SALT_LEN + NONCE_LEN + 16 {
+/// Open what [`encrypt`] sealed, and tell which layout it had.
+pub fn decrypt(passphrase: &str, blob: &[u8]) -> Result<(Zeroizing<Vec<u8>>, Format), CryptoError> {
+    let (format, cost, rest) = match blob.strip_prefix(MAGIC) {
+        Some([VERSION, rest @ ..]) => {
+            let cost = Cost::from_bytes(rest)?;
+            (Format::Versioned, cost, &rest[COST_LEN..])
+        }
+        Some(_) => return Err(CryptoError::TooRecent),
+        None => (Format::Bare, Cost::BARE, blob),
+    };
+    if rest.len() < SALT_LEN + NONCE_LEN + TAG_LEN {
         return Err(CryptoError::InvalidFormat);
     }
-    let salt = &blob[..SALT_LEN];
-    let nonce_bytes = &blob[SALT_LEN..SALT_LEN + NONCE_LEN];
-    let ciphertext = &blob[SALT_LEN + NONCE_LEN..];
+    let (salt, rest) = rest.split_at(SALT_LEN);
+    let (nonce, sealed) = rest.split_at(NONCE_LEN);
 
-    let key = derive_key(passphrase, salt)?;
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()));
-    let nonce = Nonce::from_slice(nonce_bytes);
-
-    cipher
-        .decrypt(nonce, ciphertext)
-        .map_err(|_| CryptoError::Decrypt)
+    let key = derive_key(passphrase, salt, cost)?;
+    let plaintext = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
+        .decrypt(Nonce::from_slice(nonce), sealed)
+        .map_err(|_| CryptoError::Decrypt)?;
+    Ok((Zeroizing::new(plaintext), format))
 }

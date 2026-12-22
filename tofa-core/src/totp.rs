@@ -1,23 +1,44 @@
 use crate::store::VaultEntry;
+use std::ops::RangeInclusive;
 use thiserror::Error;
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, TOTP};
+
+/// Code lengths tofa can compute. RFC 4226 asks for 6 to 8, some services use
+/// fewer, and past 9 the code no longer fits the 31 bits it is taken from.
+pub const DIGITS: RangeInclusive<u8> = 4..=9;
+
+/// Code lifetimes tofa can compute, in seconds.
+pub const PERIODS: RangeInclusive<u32> = 1..=86_400;
 
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum TotpError {
-    #[error("invalid TOTP secret: {0}")]
-    InvalidSecret(String),
-    #[error("code generation failed: {0}")]
-    Generation(String),
+    #[error("the secret is not valid Base32")]
+    InvalidSecret,
+    #[error("codes of {0} digits are not supported")]
+    UnsupportedDigits(u8),
+    #[error("codes that last {0} seconds are not supported")]
+    UnsupportedPeriod(u32),
     #[error("unsupported algorithm: {0}")]
     UnsupportedAlgorithm(String),
 }
 
-fn parse_algorithm(s: &str) -> Result<Algorithm, TotpError> {
-    match s.to_uppercase().as_str() {
-        "SHA1" => Ok(Algorithm::SHA1),
-        "SHA256" => Ok(Algorithm::SHA256),
-        "SHA512" => Ok(Algorithm::SHA512),
-        other => Err(TotpError::UnsupportedAlgorithm(other.to_string())),
+/// The one spelling tofa stores for an algorithm that exports also write
+/// `sha-1` or `HmacSHA1`. `None` when tofa cannot compute it.
+#[must_use]
+pub fn canonical_algorithm(raw: &str) -> Option<&'static str> {
+    let name = raw.trim().to_ascii_uppercase().replace(['-', '_'], "");
+    ["SHA1", "SHA256", "SHA512"]
+        .into_iter()
+        .find(|known| *known == name.strip_prefix("HMAC").unwrap_or(&name))
+}
+
+fn parse_algorithm(raw: &str) -> Result<Algorithm, TotpError> {
+    match canonical_algorithm(raw) {
+        Some("SHA1") => Ok(Algorithm::SHA1),
+        Some("SHA256") => Ok(Algorithm::SHA256),
+        Some("SHA512") => Ok(Algorithm::SHA512),
+        _ => Err(TotpError::UnsupportedAlgorithm(raw.to_string())),
     }
 }
 
@@ -30,12 +51,22 @@ fn now_secs() -> u64 {
 
 /// Generate a TOTP code for the given entry at a specific Unix timestamp.
 pub fn generate_code_at(entry: &VaultEntry, timestamp: u64) -> Result<String, TotpError> {
-    let secret = Secret::Encoded(entry.secret.to_uppercase())
-        .to_bytes()
-        .map_err(|e| TotpError::InvalidSecret(e.to_string()))?;
+    if !DIGITS.contains(&entry.digits) {
+        return Err(TotpError::UnsupportedDigits(entry.digits));
+    }
+    if !PERIODS.contains(&entry.period) {
+        return Err(TotpError::UnsupportedPeriod(entry.period));
+    }
     let algo = parse_algorithm(&entry.algorithm)?;
+    let key = crate::secret::decode(&entry.secret).ok_or(TotpError::InvalidSecret)?;
     // new_unchecked bypasses the ≥128-bit check so short GA export secrets work
-    let totp = TOTP::new_unchecked(algo, entry.digits as usize, 1, entry.period as u64, secret);
+    let totp = TOTP::new_unchecked(
+        algo,
+        usize::from(entry.digits),
+        1,
+        u64::from(entry.period),
+        key.to_vec(),
+    );
     Ok(totp.generate(timestamp))
 }
 
@@ -66,10 +97,13 @@ pub fn mask_code(entry: &VaultEntry) -> &'static str {
 }
 
 /// Seconds remaining in the entry's TOTP window at a specific timestamp.
+/// An entry with a period of zero has no window, hence no time left.
 #[must_use]
 pub fn seconds_remaining(entry: &VaultEntry, timestamp: u64) -> u64 {
-    let p = entry.period as u64;
-    p - (timestamp % p)
+    let period = u64::from(entry.period);
+    timestamp
+        .checked_rem(period)
+        .map_or(0, |elapsed| period - elapsed)
 }
 
 /// Seconds remaining in the entry's TOTP window using the current system time.

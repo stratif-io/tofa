@@ -1,15 +1,19 @@
-use tofa_core::qr::{mask_otpauth_uri, parse_input, OtpMeta, OtpSecret};
+use tofa_core::import::{parse_file, parse_input};
+use tofa_core::qr::{
+    build_masked_otpauth_uri, build_otpauth_uri, uri_to_qr_lines, OtpMeta, OtpSecret, QrError,
+};
+use tofa_core::VaultEntry;
 
 #[test]
 fn parse_raw_base32_secret() {
-    let result = parse_input("QRTESTRAWSECRETA").unwrap();
+    let result = parse_input("QRTESTRAWSECRETA").unwrap().accounts.remove(0);
     assert_eq!(result.secret, "QRTESTRAWSECRETA");
 }
 
 #[test]
 fn parse_otpauth_uri() {
     let uri = "otpauth://totp/GitHub?secret=QRTESTOTPAUTHURI&issuer=GitHub";
-    let result = parse_input(uri).unwrap();
+    let result = parse_input(uri).unwrap().accounts.remove(0);
     assert_eq!(result.secret, "QRTESTOTPAUTHURI");
 }
 
@@ -30,7 +34,7 @@ fn parse_qr_image_file() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/qr/test_qr.png");
 
     if fixture.exists() {
-        let result = parse_input(fixture.to_str().unwrap()).unwrap();
+        let result = parse_file(&fixture).unwrap().accounts.remove(0);
         assert_eq!(result.secret, "QRTESTUNIQUEAAAA");
     } else {
         eprintln!("Skipping QR image test — fixture not found");
@@ -38,41 +42,13 @@ fn parse_qr_image_file() {
 }
 
 #[test]
-fn mask_otpauth_uri_replaces_secret_with_fixed_16_bullets() {
-    // Always 16 bullets so the masked URI's shape doesn't leak the
-    // secret's length, regardless of whether the source is 16-char
-    // (RFC default) or 32-char (some authenticators).
-    let bullets = "•".repeat(16);
-
-    // 16-char secret
-    let uri = "otpauth://totp/Discord:bob?secret=DISCORDFAKEAAAAA&issuer=Discord";
-    let masked = mask_otpauth_uri(uri, "DISCORDFAKEAAAAA");
+fn a_masked_uri_shows_16_bullets_whatever_the_length_of_the_secret() {
+    let secret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let entry = VaultEntry::new("Vault:user".into(), secret.into(), String::new());
     assert_eq!(
-        masked,
-        format!("otpauth://totp/Discord:bob?secret={bullets}&issuer=Discord")
-    );
-
-    // 32-char secret — same number of bullets
-    let long = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let uri32 = format!("otpauth://totp/Vault:user?secret={long}&issuer=Vault");
-    let masked32 = mask_otpauth_uri(&uri32, long);
-    assert_eq!(
-        masked32,
-        format!("otpauth://totp/Vault:user?secret={bullets}&issuer=Vault")
-    );
-}
-
-#[test]
-fn mask_otpauth_uri_only_replaces_first_occurrence() {
-    // If the secret happens to appear elsewhere in the URI (shouldn't,
-    // but be defensive), we only mask the actual `secret=` value once.
-    // `replacen(_, _, 1)` is the right primitive — pin it.
-    let uri = "otpauth://totp/Issuer:account?secret=AAAAAAAAAAAAAAAA&note=AAAAAAAAAAAAAAAA";
-    let masked = mask_otpauth_uri(uri, "AAAAAAAAAAAAAAAA");
-    let bullets = "•".repeat(16);
-    assert_eq!(
-        masked,
-        format!("otpauth://totp/Issuer:account?secret={bullets}&note=AAAAAAAAAAAAAAAA")
+        build_masked_otpauth_uri(&entry),
+        "otpauth://totp/Vault%3Auser?secret=••••••••••••••••&issuer=Vault\
+         &algorithm=SHA1&digits=6&period=30"
     );
 }
 
@@ -121,11 +97,24 @@ fn into_vault_entry_preserves_explicit_meta() {
 }
 
 #[test]
-fn mask_otpauth_uri_returns_input_unchanged_when_secret_absent() {
-    // Defensive: if the caller hands us a URI that doesn't contain the
-    // claimed secret, don't panic — return the URI as-is. The display
-    // path can decide how to handle the inconsistency.
-    let uri = "otpauth://totp/Issuer:account?secret=DIFFERENT&issuer=Issuer";
-    let masked = mask_otpauth_uri(uri, "MISMATCH");
-    assert_eq!(masked, uri);
+fn a_secret_that_is_also_in_the_name_does_not_show() {
+    let entry = VaultEntry::new(
+        "Demo:DEMOAAAAAAAAAAAA".into(),
+        "DEMOAAAAAAAAAAAA".into(),
+        String::new(),
+    );
+    let shown = build_masked_otpauth_uri(&entry);
+    assert!(!shown.contains("secret=DEMO"), "{shown}");
+}
+
+#[test]
+fn a_secret_stored_in_groups_makes_a_valid_uri() {
+    let entry = VaultEntry::new("Old".into(), "demo aaaa-aaaa aaaa".into(), String::new());
+    assert!(build_otpauth_uri(&entry).contains("?secret=DEMOAAAAAAAAAAAA&"));
+}
+
+#[test]
+fn too_many_accounts_for_a_qr_code_is_an_error() {
+    let error = uri_to_qr_lines(&"x".repeat(3000)).unwrap_err();
+    assert!(matches!(error, QrError::TooMuchData));
 }

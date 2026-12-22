@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use tofa_core::{
     generate_migration_uri,
-    qr::{parse_migration, scan_qr_uri, MigrationAccount, OtpSecret},
+    import::parse_input,
+    qr::{scan_all_qr_uris, MigrationAccount, OtpSecret},
 };
 
 fn fixture(name: &str) -> PathBuf {
@@ -43,7 +44,7 @@ fn refs_from(owned: &[(String, String, String, String, u8)]) -> Vec<MigrationAcc
 #[test]
 fn migration_uri_roundtrip() {
     let original_uri = scan_migration_uri();
-    let original = parse_migration(&original_uri).expect("parse original");
+    let original = parse_input(&original_uri).expect("parse original").accounts;
 
     let owned = build_accounts(&original);
     let refs = refs_from(&owned);
@@ -51,7 +52,9 @@ fn migration_uri_roundtrip() {
     let generated_uri = generate_migration_uri(&refs).expect("generate URI");
     assert!(generated_uri.starts_with("otpauth-migration://"));
 
-    let decoded = parse_migration(&generated_uri).expect("parse generated URI");
+    let decoded = parse_input(&generated_uri)
+        .expect("parse generated URI")
+        .accounts;
     assert_eq!(decoded.len(), original.len(), "same number of accounts");
 
     for (orig, dec) in original.iter().zip(decoded.iter()) {
@@ -101,7 +104,7 @@ fn migration_uri_preserves_per_account_algorithm_and_digits() {
     let refs = refs_from(&owned);
 
     let uri = generate_migration_uri(&refs).expect("generate URI");
-    let decoded = parse_migration(&uri).expect("parse URI");
+    let decoded = parse_input(&uri).expect("parse URI").accounts;
     assert_eq!(decoded.len(), 2);
 
     assert_eq!(decoded[0].meta.algorithm.as_deref(), Some("SHA256"));
@@ -113,7 +116,7 @@ fn migration_uri_preserves_per_account_algorithm_and_digits() {
 #[test]
 fn migration_qr_image_roundtrip() {
     let original_uri = scan_migration_uri();
-    let original = parse_migration(&original_uri).expect("parse original");
+    let original = parse_input(&original_uri).expect("parse original").accounts;
 
     let owned = build_accounts(&original);
     let refs = refs_from(&owned);
@@ -123,10 +126,14 @@ fn migration_qr_image_roundtrip() {
     let tmp = tempfile::NamedTempFile::with_suffix(".png").expect("tmp file");
     render_uri_to_png(&uri, tmp.path());
 
-    let decoded_uri = scan_qr_uri(tmp.path()).expect("decode QR image");
+    let decoded_uri = scan_all_qr_uris(tmp.path())
+        .expect("decode QR image")
+        .remove(0);
     assert_eq!(decoded_uri, uri, "scanned URI must match generated URI");
 
-    let decoded = parse_migration(&decoded_uri).expect("parse decoded migration");
+    let decoded = parse_input(&decoded_uri)
+        .expect("parse decoded migration")
+        .accounts;
     assert_eq!(decoded.len(), original.len());
 
     for (orig, dec) in original.iter().zip(decoded.iter()) {
@@ -136,7 +143,9 @@ fn migration_qr_image_roundtrip() {
 
 fn scan_migration_uri() -> String {
     let path = fixture("demo_migration.png");
-    scan_qr_uri(&path).expect("decode migration QR fixture")
+    scan_all_qr_uris(&path)
+        .expect("decode migration QR fixture")
+        .remove(0)
 }
 
 fn render_uri_to_png(uri: &str, path: &std::path::Path) {

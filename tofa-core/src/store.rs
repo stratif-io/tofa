@@ -1,21 +1,43 @@
-use crate::crypto::{decrypt, encrypt, CryptoError};
+use crate::crypto::{decrypt, encrypt, CryptoError, Format};
+use crate::files;
+use crate::import::{Import, Skipped};
+use crate::open::last_written;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use thiserror::Error;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum StoreError {
-    #[error("crypto error: {0}")]
+    #[error(transparent)]
     Crypto(#[from] CryptoError),
-    #[error("io error: {0}")]
+    #[error("could not access the vault: {0}")]
     Io(#[from] std::io::Error),
-    #[error("serialization error: {0}")]
+    #[error("the vault opened but could not be read: {0}")]
     Serde(#[from] serde_json::Error),
+    #[error("there is already a vault at {}", .0.display())]
+    AlreadyExists(PathBuf),
+    #[error("the passphrase cannot be empty")]
+    EmptyPassphrase,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl StoreError {
+    /// Whether another passphrase could be the answer.
+    #[must_use]
+    pub fn is_wrong_passphrase(&self) -> bool {
+        matches!(self, Self::Crypto(CryptoError::Decrypt))
+    }
+}
+
+impl From<StoreError> for String {
+    fn from(error: StoreError) -> Self {
+        error.to_string()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultEntry {
     /// Stable unique identifier: `{name}@{unix_ts}` or `{name}@{unix_ts}#{n}` on collision.
     #[serde(default)]
@@ -46,18 +68,13 @@ pub const DEFAULT_DIGITS: u8 = 6;
 /// protobuf encodes 1 = SHA1.
 pub const DEFAULT_ALGORITHM: &str = "SHA1";
 
-/// Format string used for `VaultEntry::created_at`. Centralised so a
-/// future change (e.g. switching to RFC 3339) lands in one place
-/// instead of the dozen-plus call sites that mint timestamps.
-pub const CREATED_AT_FORMAT: &str = "%Y-%m-%d";
-
-/// Today's date in the format `VaultEntry::created_at` expects. Use
+/// Today's date, `2026-01-31`, as `VaultEntry::created_at` expects it. Use
 /// this everywhere a new entry is being added so the field is shaped
 /// the same way regardless of which surface (CLI / TUI / app) created
 /// the entry.
 #[must_use]
 pub fn today_iso() -> String {
-    chrono::Local::now().format(CREATED_AT_FORMAT).to_string()
+    jiff::ZonedDateTime::now().date().to_string()
 }
 
 fn default_period() -> u32 {
@@ -76,6 +93,20 @@ impl Drop for VaultEntry {
     }
 }
 
+impl std::fmt::Debug for VaultEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultEntry")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("secret", &"[hidden]")
+            .field("created_at", &self.created_at)
+            .field("period", &self.period)
+            .field("digits", &self.digits)
+            .field("algorithm", &self.algorithm)
+            .finish()
+    }
+}
+
 impl VaultEntry {
     #[must_use]
     pub fn new(name: String, secret: String, created_at: String) -> Self {
@@ -91,15 +122,23 @@ impl VaultEntry {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// The version of the JSON inside the file. An older tofa would drop what it
+/// does not know when it saves, so it must refuse anything newer.
+const DATA_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct VaultData {
     version: u32,
     entries: Vec<VaultEntry>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Vault {
     data: VaultData,
+    format: Format,
+    /// When the file was written that holds just this. Taken before reading it,
+    /// or before letting go of the lock, so that no later change goes unseen.
+    pub(crate) as_of: Option<SystemTime>,
 }
 
 impl Default for Vault {
@@ -108,47 +147,152 @@ impl Default for Vault {
     }
 }
 
+/// What became of an [`Import`] once it reached the vault.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ImportReport {
+    pub added: Vec<String>,
+    /// Accounts the vault already held.
+    pub duplicates: Vec<String>,
+    /// Accounts tofa cannot use.
+    pub skipped: Vec<Skipped>,
+}
+
+impl std::fmt::Display for ImportReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Imported {} account(s).", self.added.len())?;
+        if !self.duplicates.is_empty() {
+            write!(f, " Skipped {} duplicate(s).", self.duplicates.len())?;
+        }
+        if !self.skipped.is_empty() {
+            let left_out = crate::import::list(&self.skipped);
+            write!(f, " Left out {}: {left_out}.", self.skipped.len())?;
+        }
+        Ok(())
+    }
+}
+
 impl Vault {
     #[must_use]
     pub fn new() -> Self {
         Self {
             data: VaultData {
-                version: 1,
+                version: DATA_VERSION,
                 entries: Vec::new(),
             },
+            format: Format::default(),
+            as_of: None,
         }
+    }
+
+    /// Create an empty vault on disk, where there is none yet.
+    pub fn create(path: &Path, passphrase: &str) -> Result<Self, StoreError> {
+        check_passphrase(passphrase)?;
+        let _lock = lock(path)?;
+        if path.exists() {
+            return Err(StoreError::AlreadyExists(path.to_path_buf()));
+        }
+        let mut vault = Self::new();
+        vault.save(path, passphrase)?;
+        vault.as_of = last_written(path);
+        Ok(vault)
     }
 
     pub fn load(path: &Path, passphrase: &str) -> Result<Self, StoreError> {
+        let as_of = last_written(path);
         let blob = std::fs::read(path)?;
-        let plaintext = decrypt(passphrase, &blob)?;
+        let (plaintext, format) = decrypt(passphrase, &blob)?;
         let data: VaultData = serde_json::from_slice(&plaintext)?;
-        Ok(Self { data })
+        if data.version > DATA_VERSION {
+            return Err(CryptoError::TooRecent.into());
+        }
+        let mut vault = Self {
+            data,
+            format,
+            as_of,
+        };
+        vault.name_old_entries();
+        Ok(vault)
     }
 
-    pub fn load_or_new(path: &Path, passphrase: &str) -> Result<Self, StoreError> {
-        if path.exists() {
-            Self::load(path, passphrase)
-        } else {
-            Ok(Self::new())
-        }
+    /// Change the vault on disk, and return it as it now is.
+    ///
+    /// The terminal and the desktop app may have the same vault open. So the
+    /// file is read again and written back under a lock: whatever another tofa
+    /// saved in the meantime is kept. Nothing is written when `change` fails.
+    pub fn update<T, E: From<StoreError>>(
+        path: &Path,
+        passphrase: &str,
+        change: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<(Self, T), E> {
+        let _lock = lock(path)?;
+        let mut vault = Self::load(path, passphrase)?;
+        let outcome = change(&mut vault)?;
+        vault.save(path, passphrase)?;
+        vault.as_of = last_written(path);
+        Ok((vault, outcome))
     }
 
-    pub fn save(&self, path: &Path, passphrase: &str) -> Result<(), StoreError> {
-        let plaintext = serde_json::to_vec(&self.data)?;
-        let blob = encrypt(passphrase, &plaintext)?;
+    /// Change the passphrase. The file moves to the latest format on the way.
+    pub fn rekey(path: &Path, current: &str, new: &str) -> Result<(), StoreError> {
+        check_passphrase(new)?;
+        let _lock = lock(path)?;
+        let mut vault = Self::load(path, current)?;
+        vault.format = Format::default();
+        vault.save(path, new)
+    }
 
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+    /// Delete the vault for good: the file itself, not just a link to it.
+    pub fn destroy(path: &Path) -> Result<(), StoreError> {
+        let lock = lock_path(path);
+        std::fs::remove_file(files::follow_link(path))?;
+        for leftover in [path, &lock] {
+            let _ = std::fs::remove_file(leftover);
         }
-        let tmp = path.with_extension("enc.tmp");
-        {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(&blob)?;
-            f.sync_all()?;
-        }
-        std::fs::rename(&tmp, path)?;
         Ok(())
+    }
+
+    /// Write this vault over whatever the file holds. To change a vault that
+    /// already exists, use [`Vault::update`].
+    pub fn save(&self, path: &Path, passphrase: &str) -> Result<(), StoreError> {
+        // Large enough from the start: a buffer that grows leaves copies of the
+        // secrets behind.
+        let size = 256 + 512 * self.data.entries.len();
+        let mut plaintext = Zeroizing::new(Vec::with_capacity(size));
+        serde_json::to_writer(&mut *plaintext, &self.data)?;
+        files::write_private(path, &encrypt(self.format, passphrase, &plaintext)?)?;
+        Ok(())
+    }
+
+    /// Entries written before ids existed have none, and could not be told
+    /// apart. The one they get here depends only on what the file holds, so it
+    /// stays the same until the vault is next saved.
+    fn name_old_entries(&mut self) {
+        for index in 0..self.data.entries.len() {
+            let entry = &self.data.entries[index];
+            if entry.id.is_empty() {
+                let base = format!("{}@{}", entry.name, entry.created_at);
+                self.data.entries[index].id = self.unused_id(base);
+            }
+        }
+    }
+
+    /// Add every account of `import` that the vault does not hold yet. `name`
+    /// replaces the name found in the source, when there is a single account.
+    pub fn import(&mut self, import: Import, name: Option<&str>) -> ImportReport {
+        let name = name.filter(|_| import.accounts.len() == 1);
+        let mut report = ImportReport {
+            skipped: import.skipped,
+            ..ImportReport::default()
+        };
+        for account in import.accounts {
+            let name = name.map_or_else(|| account.meta.derive_name(), str::to_string);
+            if self.add_entry_if_unique(account.into_vault_entry(name.clone(), today_iso())) {
+                report.added.push(name);
+            } else {
+                report.duplicates.push(name);
+            }
+        }
+        report
     }
 
     pub fn add_entry(&mut self, mut entry: VaultEntry) {
@@ -174,7 +318,7 @@ impl Vault {
             .data
             .entries
             .iter()
-            .any(|e| e.name == entry.name && e.secret == entry.secret)
+            .any(|e| e.name == entry.name && same_secret(&e.secret, &entry.secret))
         {
             return false;
         }
@@ -188,18 +332,19 @@ impl Vault {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let base = format!("{}@{}", name, ts);
-        if !self.data.entries.iter().any(|e| e.id == base) {
+        self.unused_id(format!("{name}@{ts}"))
+    }
+
+    /// `base`, or `base#2`, `base#3`… when it is taken.
+    fn unused_id(&self, base: String) -> String {
+        let taken = |id: &str| self.data.entries.iter().any(|e| e.id == id);
+        if !taken(&base) {
             return base;
         }
-        let mut n = 2u32;
-        loop {
-            let candidate = format!("{}#{}", base, n);
-            if !self.data.entries.iter().any(|e| e.id == candidate) {
-                return candidate;
-            }
-            n += 1;
-        }
+        (2..)
+            .map(|n| format!("{base}#{n}"))
+            .find(|id| !taken(id))
+            .expect("there are more numbers than entries")
     }
 
     pub fn remove_entry(&mut self, index: usize) {
@@ -232,4 +377,45 @@ impl Vault {
     pub fn entries(&self) -> &[VaultEntry] {
         &self.data.entries
     }
+}
+
+fn check_passphrase(passphrase: &str) -> Result<(), StoreError> {
+    if passphrase.trim().is_empty() {
+        return Err(StoreError::EmptyPassphrase);
+    }
+    Ok(())
+}
+
+/// Two spellings of one secret: older versions stored it as it was given.
+fn same_secret(a: &str, b: &str) -> bool {
+    a == b || (crate::secret::normalize(a).is_some_and(|a| Some(a) == crate::secret::normalize(b)))
+}
+
+/// `vault.enc.lock`, next to the vault itself. The vault cannot carry its own
+/// lock, since saving replaces the file.
+fn lock_path(vault: &Path) -> PathBuf {
+    let mut path = files::follow_link(vault).into_os_string();
+    path.push(".lock");
+    path.into()
+}
+
+/// Wait until no other tofa is changing this vault. The lock is released when
+/// the returned file is dropped, or when the process dies.
+fn lock(vault: &Path) -> Result<std::fs::File, StoreError> {
+    let path = lock_path(vault);
+    if let Some(folder) = path.parent().filter(|f| *f != Path::new("")) {
+        files::create_private_folder(folder)?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)?;
+    // Some network drives have no locks. Most refuse, each with its own error,
+    // and WebDAV on macOS pretends. Going on is what tofa always did.
+    while file
+        .lock()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::Interrupted)
+    {}
+    Ok(file)
 }

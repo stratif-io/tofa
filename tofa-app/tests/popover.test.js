@@ -75,6 +75,7 @@ test('an answer that comes after the lock is not shown', async (t) => {
   });
   await button(page, 'QR').click();
   await page.evaluate(() => window.fake.emit('session-locked', null));
+  await button(page, 'Unlock').waitFor();
   await page.waitForTimeout(500);
   assert.doesNotMatch(await everything(page), /data:late/);
 });
@@ -129,7 +130,7 @@ test('a code is replaced even if the Mac slept when it ran out', async (t) => {
 
 test('codes are set right as soon as the popover shows again', async (t) => {
   const page = await openVault(t, ['AWS'], { at: '2026-01-01T10:00:05Z' });
-  await page.clock.pauseAt('2026-01-01T10:00:10Z'); // WebKit puts hidden pages to sleep.
+  await page.clock.pauseAt('2026-01-01T10:00:20Z'); // WebKit puts hidden pages to sleep.
   await page.clock.setSystemTime('2026-01-01T11:00:00Z');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await row(page, 'AWS').getByText('N58908840').waitFor();
@@ -138,8 +139,9 @@ test('codes are set right as soon as the popover shows again', async (t) => {
 test('each account counts down its own period', async (t) => {
   const slow = account('Slow', { period: 60 });
   const page = await openVault(t, ['AWS', slow], { at: '2026-01-01T10:00:05Z' });
-  assert.equal(await row(page, 'AWS').locator('.timer').textContent(), '25s');
-  assert.equal(await row(page, 'Slow').locator('.timer').textContent(), '55s');
+  await page.clock.pauseAt('2026-01-01T10:00:20Z'); // However long the page took to open.
+  assert.equal(await row(page, 'AWS').locator('.timer').textContent(), '10s');
+  assert.equal(await row(page, 'Slow').locator('.timer').textContent(), '40s');
 });
 
 test('new codes move neither the list nor the focus', async (t) => {

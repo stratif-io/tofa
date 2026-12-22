@@ -2,6 +2,7 @@ pub mod camera;
 pub mod crypto;
 pub mod files;
 pub mod import;
+pub mod memory;
 mod open;
 mod percent;
 pub mod qr;

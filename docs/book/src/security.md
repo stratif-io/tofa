@@ -48,7 +48,8 @@ it.
 The TUI and the app keep the passphrase and the secrets in memory while the
 vault is open, and erase them when it locks: after 10 minutes without a key or a
 click, unless you [chose another delay](./getting-started/vault.md#locking), or
-when you lock it yourself. The other commands erase them before they end.
+when you lock it yourself. The other commands erase them before they end. The
+copies made on the way are erased as soon as they have served.
 
 The window of the app is a web page, whose memory nobody can erase on demand. So,
 besides the passphrase that you type in it, it only receives the names and the

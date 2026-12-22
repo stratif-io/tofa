@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/stratif-io/tofa/compare/tofa-core-v0.12.1...tofa-core-v0.12.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **core:** leave no copy of a secret in memory ([#177](https://github.com/stratif-io/tofa/issues/177)) ([6aac6f5](https://github.com/stratif-io/tofa/commit/6aac6f5d838e4850fbf74585845d1b622ebf02a9))
+
 ## [0.12.1](https://github.com/stratif-io/tofa/compare/tofa-core-v0.12.0...tofa-core-v0.12.1) (2026-12-22)
 
 

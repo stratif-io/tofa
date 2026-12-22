@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/stratif-io/tofa/compare/tofa-macos-v0.13.1...tofa-macos-v0.13.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **core:** leave no copy of a secret in memory ([#177](https://github.com/stratif-io/tofa/issues/177)) ([6aac6f5](https://github.com/stratif-io/tofa/commit/6aac6f5d838e4850fbf74585845d1b622ebf02a9))
+
 ## [0.13.1](https://github.com/stratif-io/tofa/compare/tofa-macos-v0.13.0...tofa-macos-v0.13.1) (2026-12-22)
 
 ## [0.13.0](https://github.com/stratif-io/tofa/compare/tofa-macos-v0.12.5...tofa-macos-v0.13.0) (2026-12-22)

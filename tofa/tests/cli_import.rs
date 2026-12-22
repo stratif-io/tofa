@@ -89,6 +89,17 @@ fn fixture(rel: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn a_picture_without_a_code_is_reported_in_one_line() {
+    let tmp = setup();
+    let picture = fixture("qr/marks_that_make_no_code.png");
+
+    let import = tofa(&tmp).arg("import").arg(picture).assert().failure();
+
+    let said = String::from_utf8_lossy(&import.get_output().stderr);
+    assert_eq!(said, "Error: no QR code found in image\n");
+}
+
+#[test]
 fn import_png_with_single_otpauth_qr_succeeds() {
     // Pre-unified-import the CLI rejected single-account QR images
     // with "Use 'tofa add --qr'". Now `import` accepts them via the

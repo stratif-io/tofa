@@ -3,7 +3,7 @@ use crate::theme::palette as theme;
 use crate::tui::state::AppState;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
-    style::{Color, Style, Stylize},
+    style::{Color, Style},
     text::Line,
     widgets::{Block, Paragraph},
     Frame,

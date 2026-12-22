@@ -11,6 +11,13 @@ fn main() {
         std::process::exit(i32::from(held.is_err()));
     }
 
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if !tofa_core::qr::recovers_from(panic) {
+            report(panic);
+        }
+    }));
+
     let cli = tofa::cli::Cli::parse();
     let outcome = match cli.command {
         None => {

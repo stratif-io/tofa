@@ -1,7 +1,8 @@
 use image::{ImageBuffer, Luma};
 use qrcode::QrCode;
+use std::path::Path;
 use tempfile::NamedTempFile;
-use tofa_core::qr::{scan_all_qr_uris, scan_all_qr_uris_with_progress, ScanProgress};
+use tofa_core::qr::{scan_all_qr_uris, scan_all_qr_uris_with_progress, QrError, ScanProgress};
 
 /// Render a single otpauth:// URI to a small QR-code PNG image (Luma) and
 /// return the buffer at the size the qrcode crate produces with 1px modules.
@@ -67,45 +68,27 @@ fn many_uris() -> Vec<String> {
 }
 
 #[test]
-fn scan_finds_nearly_every_qr_in_a_high_resolution_grid() {
-    // Print.html-style layout: 11 dense QRs in a wide grid, captured at a
-    // resolution that mimics a Retina screenshot of a browser viewport.
-    // Pre-fix (native resolution never tried) this returned only ~4 of the
-    // 11 because rqrr couldn't decode the dense QRs at any of the
-    // 1920/1280/960 rescale widths.
-    let uris = many_uris();
-    let qrs: Vec<_> = uris.iter().map(|u| qr_image(u, 6)).collect();
-    let canvas = tile(&qrs, 8, 40);
-    // Sanity: this should be roughly Retina screenshot width.
-    assert!(
-        canvas.width() >= 2400,
-        "canvas should be wide enough to exercise the rescale-only bug"
-    );
+fn scan_finds_every_code_of_a_page() {
+    // As on the page that "Save All" prints, captured on a Retina screen.
+    let mut uris = many_uris();
+    let codes: Vec<_> = uris.iter().map(|uri| qr_image(uri, 6)).collect();
+    let page = NamedTempFile::with_suffix(".png").unwrap();
+    tile(&codes, 8, 40).save(page.path()).unwrap();
 
-    let tmp = NamedTempFile::with_suffix(".png").expect("tmp");
-    canvas.save(tmp.path()).expect("save");
+    let mut found = scan_all_qr_uris(page.path()).unwrap();
 
-    let found = scan_all_qr_uris(tmp.path()).expect("must find at least one");
-    let matched = uris.iter().filter(|u| found.contains(u)).count();
+    found.sort();
+    uris.sort();
+    assert_eq!(found, uris);
+}
 
-    // Pre-fix (rescale-only, never native) this returned roughly 9/11 in this
-    // grid layout because the dense QRs went below rqrr's detection threshold
-    // at 1920px-wide. With native-resolution scan added, it should reliably
-    // hit ≥ uris.len()-1; rqrr still has occasional grid-detection blind
-    // spots at synthetic boundaries, so don't insist on absolute completeness
-    // — insist on covering the user's actual regression (Retina screenshot
-    // recall went from 4/11 to ~10/11).
-    let threshold = uris.len() - 1;
-    assert!(
-        matched >= threshold,
-        "scanner only matched {matched} of {} QRs (need ≥{threshold}). \
-         found: {} URIs, missing: {:?}",
-        uris.len(),
-        found.len(),
-        uris.iter()
-            .filter(|u| !found.contains(u))
-            .collect::<Vec<_>>()
-    );
+#[test]
+fn a_picture_that_rqrr_panics_on_holds_no_code() {
+    let picture = Path::new("tests/fixtures/qr/marks_that_make_no_code.png");
+
+    let found = scan_all_qr_uris(picture);
+
+    assert!(matches!(found, Err(QrError::NoQrFound)));
 }
 
 #[test]

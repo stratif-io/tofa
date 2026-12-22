@@ -1,0 +1,15 @@
+# tofa.stratif.io on the shared server. Caddy, which receives the visitors, and
+# the network belong to papa-data-infra.
+
+name: tofa
+
+services:
+  site:
+    image: ghcr.io/stratif-io/tofa-landing:${VERSION:?} # the commit to put online
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    networks:
+      stratifio-net: { aliases: [tofa-landing] } # the name Caddy knows
+
+networks:
+  stratifio-net: { external: true }

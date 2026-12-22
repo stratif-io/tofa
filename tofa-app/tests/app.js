@@ -118,7 +118,7 @@ export const account = (name, more = {}) => {
  */
 export async function open(test, { page: name = 'index.html', accounts = [], exists = true, answers = {}, at } = {}) {
   const page = await browser.newPage({ viewport: { width: 320, height: 480 }, deviceScaleFactor: 2 });
-  page.setDefaultTimeout(3000);
+  page.setDefaultTimeout(15_000); // A cold WebKit on a busy machine takes seconds.
   if (at) await page.clock.install({ time: new Date(at) });
   const problems = [];
   page.on('pageerror', (error) => problems.push(error.message));

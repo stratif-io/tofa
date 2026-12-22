@@ -3,8 +3,7 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",
-    "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] },
+    "paths": { "@/*": ["./src/*"] },
     "types": ["vitest/globals"]
   },
   "include": ["src/**/*", "tests/**/*", "scripts/**/*"],

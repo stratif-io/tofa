@@ -3,14 +3,14 @@ import { githubRepoUrl } from '../lib/github';
 
 type Tile = { title: string; body: string; span: 2 | 4 | 6; tag?: string };
 const features: Tile[] = [
-  { title: 'Click-to-copy TUI',        body: 'Live TOTP countdown bars per code. Click any row to copy the OTP. Search by typing.', span: 2 },
-  { title: 'Paste otpauth:// URIs',    body: 'Standard otpauth TOTP URIs, one or many at a time. tofa add --uri or the app\'s "Paste URI".', span: 2 },
-  { title: 'Drop a QR image',          body: 'tofa add --qr screenshot.png, or drag a PNG/JPG into the macOS app — every TOTP QR is recognized.', span: 2 },
+  { title: 'Click-to-copy TUI',        body: 'Live TOTP countdown bars per code. Click any row to copy the OTP. Press / to search.', span: 2 },
+  { title: 'Paste otpauth:// URIs',    body: 'Standard otpauth TOTP URIs, one or many at a time. Paste them in the app or in the TUI, or run tofa add --uri.', span: 2 },
+  { title: 'Open a QR image',          body: 'tofa add --qr screenshot.png, or open a PNG/JPG in the macOS app — every TOTP QR is recognized.', span: 2 },
   { title: 'Scan your screens',        body: 'tofa scan captures every connected display and imports every TOTP QR it finds.', span: 2 },
-  { title: 'Export to QR',             body: 'Single migration QR, one PNG per account, or the Save All zip with a printable one-pager.', span: 2 },
-  { title: 'Scriptable CLI',           body: 'TOFA_PASSPHRASE env var unlocks the vault for CI. tofa code <name> clips the OTP on every platform.', span: 2 },
-  { title: 'Encrypted TOTP vault',     body: 'AES-256-GCM with an Argon2id-derived key holds every TOTP secret offline. Auto-locks after 10 min idle.', span: 4, tag: '// crypto' },
-  { title: 'Auto-updating macOS app',  body: 'Checks for a new release on launch and every 24h. Signed in-place updates.', span: 2 },
+  { title: 'Export to QR',             body: 'Single migration QR, one PNG per account, or the app\'s Save all zip with a printable one-pager.', span: 2 },
+  { title: 'Scriptable CLI',           body: 'TOFA_PASSPHRASE env var unlocks the vault for CI. tofa code <name> --copy puts the OTP on your clipboard, on macOS and on Linux.', span: 2 },
+  { title: 'Encrypted TOTP vault',     body: 'AES-256-GCM with an Argon2id-derived key holds every TOTP secret offline. Locks itself after 10 min unused.', span: 4, tag: '// crypto' },
+  { title: 'Updates in place',         body: 'The macOS app looks for a new release on launch and every 24h, and installs it, signed, when you say so.', span: 2 },
   { title: 'Open source, MIT',         body: 'Audit the RFC 6238 TOTP and crypto code in tofa-core. No telemetry. No cloud. Ever.', span: 6 },
 ];
 

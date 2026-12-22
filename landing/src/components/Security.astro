@@ -6,7 +6,7 @@
       <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
         Your vault. <span class="italic font-medium text-brand">Your responsibility.</span>
       </h2>
-      <p class="mt-4 text-text-muted">AES-256-GCM with an Argon2id-derived key. The passphrase never touches disk — it lives in memory with a 10-minute TTL and is zeroed on lock.</p>
+      <p class="mt-4 text-text-muted">AES-256-GCM with an Argon2id-derived key. The passphrase never touches disk — it stays in memory while the vault is open, and is erased when it locks.</p>
       <a href="https://docs.tofa.stratif.io/security.html" data-umami-event="link-security-threat-model" class="mt-5 inline-flex items-center gap-2 font-mono text-sm text-brand hover:underline">Read the full threat model →</a>
     </div>
     <div class="space-y-4">
@@ -21,7 +21,7 @@
           <li>Drop the file in iCloud Drive, Dropbox, or any folder your OS syncs</li>
           <li>Run <code class="font-mono text-text">tofa export</code> and stash the JSON in a password manager</li>
           <li>Use <code class="font-mono text-text">tofa qr &lt;name&gt;</code> to print a paper backup</li>
-          <li>Click <strong class="text-text">Save All</strong> in the macOS app for a zip with one QR PNG per account + a printable one-pager</li>
+          <li>Click <strong class="text-text">Save all</strong> in the macOS app for a zip with one QR PNG per account + a printable one-pager</li>
         </ul>
       </div>
     </div>

@@ -7,19 +7,27 @@ the container on the shared `stratifio-net` Docker network; the host Caddy
 
 ## Flow
 
-1. Push to `main` with paths under `landing/**` (or run the workflow manually).
-2. `.github/workflows/landing-deploy.yml` builds the image and pushes to GHCR
-   (`ghcr.io/stratif-io/tofa-landing:<sha>` + `:latest`).
-3. The same workflow SSHes into the OVH server, pulls the new image,
-   stops/removes the old `tofa-landing` container, and starts a new one
-   attached to `stratifio-net`.
-4. Caddy (managed by `papa-data-infra`) already routes
-   `tofa.stratif.io` → `tofa-landing:80`. New requests hit the new container
-   instantly.
+Merging a change to `landing/**` into `main` puts it online.
+[`landing-deploy.yml`](../.github/workflows/landing-deploy.yml):
+
+1. Runs the checks of [`landing.yml`](../.github/workflows/landing.yml) again:
+   types, unit tests, browser tests on the image itself, Lighthouse.
+2. Builds the image and pushes it to GHCR, as
+   `ghcr.io/stratif-io/tofa-landing:<full sha of the commit>` and `:latest`.
+3. Pulls it on the server, then runs [`replace-site.sh`](./scripts/replace-site.sh)
+   there: the new image has to serve the page on its own before it replaces the
+   running one, so a broken image leaves the site as it was.
+4. Fetches `https://tofa.stratif.io/`, as a visitor does.
+
+Caddy (managed by `papa-data-infra`) already routes `tofa.stratif.io` to the
+container called `tofa-landing`.
+
+The server's SSH key is written in the workflow (`SERVER_KEY`). Change it there
+if the server is ever reinstalled: `ssh-keyscan -t ed25519 <server>`.
 
 ## Secrets required (GitHub Actions on this repo)
 
-Both jobs in `landing-deploy.yml` declare `environment: OVH-PROD`, so the
+The jobs of `landing-deploy.yml` that use a secret declare `environment: OVH-PROD`, so the
 following secrets live on the **OVH-PROD** environment (mirrors the
 `stratif.io-saas` layout — repo-level for nothing, env-scoped for everything):
 
@@ -80,35 +88,29 @@ make docker-stop
 
 ## Reverting
 
-Re-run the workflow against an earlier commit:
+Revert the commit in a pull request: merging it deploys the previous site.
+
+To go back at once, start the image of an earlier commit on the server. The
+package is **private**, so `docker login` needs a token with `read:packages`:
 
 ```bash
-gh workflow run "Landing · deploy" --repo stratif-io/tofa --ref <earlier-sha>
-```
-
-Or SSH and pull a previous tag manually. Since the package is **private**,
-you need a PAT with `read:packages` scope on the host's `docker login`
-(or run the workflow against the older SHA — easier):
-
-```bash
-ssh ubuntu@ns3150446.ip-51-83-100.eu
-echo <YOUR_GHCR_PAT> | docker login ghcr.io -u <your-gh-user> --password-stdin
-docker pull ghcr.io/stratif-io/tofa-landing:<old-sha>
-docker rm -f tofa-landing
-docker run -d --name tofa-landing --network stratifio-net \
-  --restart unless-stopped \
-  ghcr.io/stratif-io/tofa-landing:<old-sha>
-docker logout ghcr.io
+image=ghcr.io/stratif-io/tofa-landing:<full sha of the commit>
+server=ubuntu@ns3150446.ip-51-83-100.eu
+ssh -t "$server" docker login ghcr.io -u <your-gh-user>
+ssh "$server" docker pull "$image"
+ssh "$server" docker logout ghcr.io
+ssh "$server" bash -s -- "$image" < landing/scripts/replace-site.sh
 ```
 
 ## Image internals
 
-- **Builder stage**: `node:20-alpine`, runs `npm ci && npm run build`.
-- **Runtime stage**: `nginx:1.27-alpine`, serves `dist/` from `/usr/share/nginx/html`.
-- **Nginx config** (`landing/nginx.conf`): immutable caching for `/_astro/*`,
-  byte-range streaming for `*.mp4`, short TTL on HTML, SPA-style 404 fallback.
-- The outer Caddy still handles TLS, HSTS, and security headers — nginx just
-  serves bytes.
+- Astro builds the pages with the Node.js of [`.nvmrc`](./.nvmrc), and nginx
+  serves `dist/`.
+- [`nginx.conf`](./nginx.conf): hashed files are kept for a year, pictures for a
+  month, and pages are asked for again each time. The security policy lists every
+  origin that the pages may use: **add the new one there** when a page needs it.
+- The outer Caddy handles TLS, HSTS, `X-Content-Type-Options` and
+  `Referrer-Policy`.
 
 ## Verifying a deploy
 

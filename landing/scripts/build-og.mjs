@@ -1,18 +1,11 @@
-import puppeteer from 'puppeteer';
+// Draws public/og.png, the picture that comes with a shared link, from og.html.
+import { chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const input  = `file://${path.resolve(__dirname, 'og.html')}`;
-const output = path.resolve(__dirname, '../public/og.png');
-
-const browser = await puppeteer.launch();
-try {
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
-  await page.goto(input, { waitUntil: 'networkidle0' });
-  await page.screenshot({ path: output, type: 'png' });
-} finally {
-  await browser.close();
-}
-console.log(`✓ wrote ${output}`);
+const path = fileURLToPath(new URL('../public/og.png', import.meta.url));
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+await page.goto(new URL('og.html', import.meta.url).href, { waitUntil: 'networkidle' });
+await page.screenshot({ path });
+await browser.close();
+console.log(`✓ wrote ${path}`);

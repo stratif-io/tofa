@@ -10,7 +10,7 @@
     },
     {
       "q": "Does TOFA need to phone home? Ever?",
-      "a": "No. The CLI and TUI never make outbound requests. The macOS app makes one outbound request — to GitHub Releases, to check for updates. You can disable that in preferences."
+      "a": "No. The CLI and TUI never make outbound requests. The macOS app makes one outbound request — to GitHub Releases, to check for updates. You can turn that off in its settings."
     },
     {
       "q": "Can I share a vault between Mac and Linux?",
@@ -18,7 +18,7 @@
     },
     {
       "q": "Is the macOS app signed and notarized?",
-      "a": "Signed, not yet notarized. First launch needs xattr -dr com.apple.quarantine /Applications/tofa.app or a right-click → Open. We're working on Apple notarization for a future release."
+      "a": "Not yet. After the first launch, which macOS blocks, click Open Anyway in System Settings → Privacy & Security, or run xattr -dr com.apple.quarantine /Applications/Tofa.app. We're working on Apple notarization for a future release."
     },
     {
       "q": "What does TOFA stand for?",

@@ -1,50 +1,42 @@
 ---
-const apps = ['TOFA', 'Authy', 'Google Auth', 'Microsoft Auth', '1Password', 'Aegis'];
-type Row = { feature: string; values: boolean[] };
-const rows: Row[] = [
-  { feature: 'Native TUI',               values: [true, false, false, false, false, false] },
-  { feature: 'Native CLI',               values: [true, false, false, false, true,  false] },
-  { feature: 'Open source',              values: [true, false, false, false, false, true] },
-  { feature: 'No telemetry',             values: [true, false, false, false, false, true] },
-  { feature: 'Encrypted local vault',    values: [true, false, false, false, true,  true] },
-  { feature: 'Works without an account', values: [true, false, true,  false, false, true] },
-  { feature: 'Import otpauth URI / QR',  values: [true, false, true,  false, true,  true] },
-  { feature: 'Export your secrets',      values: [true, false, true,  false, true,  true] },
-  { feature: 'Desktop app (no phone)',   values: [true, false, false, false, true,  false] },
+// Each answer comes from the pages of the app itself, read in December 2026.
+const apps = ['TOFA', 'Ente Auth', 'KeePassXC', '1Password', 'Aegis', 'Google', 'Authy'];
+const rows: [feature: string, ...has: number[]][] = [
+  ['Codes in a full-screen terminal', 1, 0, 0, 0, 0, 0, 0],
+  ['Codes from a command', 1, 1, 1, 1, 0, 0, 0],
+  ['Reads the QR codes on your screen', 1, 0, 0, 1, 0, 0, 0],
+  ['App for your computer', 1, 1, 1, 1, 0, 0, 0],
+  ['Works without an account', 1, 1, 1, 0, 1, 1, 0],
+  ['Open source', 1, 1, 1, 0, 1, 0, 0],
+  ['Gives you your secrets back', 1, 1, 1, 1, 1, 1, 0],
+  ['App for your phone', 0, 1, 0, 1, 1, 1, 1],
+  ['Syncs by itself', 0, 1, 0, 1, 0, 1, 1],
 ];
 ---
-<section id="compare" class="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-  <div class="max-w-2xl mb-10">
-    <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
-      How TOFA <span class="italic font-medium text-brand">compares.</span>
-    </h2>
-    <p class="mt-3 text-text-muted">Comparison reflects published behavior as of 2026. Corrections welcome — <a href="https://github.com/stratif-io/tofa/pulls" data-umami-event="link-compare-pr" class="text-text underline underline-offset-4 decoration-border-strong hover:decoration-brand transition-colors">open a PR</a>.</p>
-  </div>
-
-  <div class="overflow-x-auto rounded-tofa-lg border border-border">
-    <table class="w-full text-sm">
-      <thead>
-        <tr class="text-left font-mono text-[11px]/5 uppercase tracking-widest text-text-subtle bg-bg-elevated">
-          <th scope="col" class="py-3 px-4 sticky left-0 bg-bg-elevated">Feature</th>
-          {apps.map((a, idx) => (
-            <th scope="col" class:list={["py-3 px-4 text-center", idx === 0 && "text-brand"]}>{a}</th>
+<section id="compare" class="bg-paper px-margin py-section">
+  <h2 class="-ml-[0.04em] text-title" data-rise>Next to the others.</h2>
+  <p class="mt-8 max-w-[33em] text-lead font-medium" data-rise>Two answers are no: TOFA has no phone app, and no sync. It is one file on your computer, next to the phone that you already have.</p>
+  <table class="mt-14 w-full table-fixed text-left" data-rise>
+    <thead>
+      <tr class="align-bottom">
+        <td class="w-[32%] max-sm:w-[40%]"></td>
+        {apps.map((app) => (
+          <th scope="col" class="pb-4 text-[clamp(1rem,1.4vw,1.25rem)] leading-none font-black tracking-[-0.03em] max-lg:pr-1 max-lg:text-center"><span class="max-lg:rotate-180 max-lg:[writing-mode:vertical-rl]">{app}</span></th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(([feature, ...has]) => (
+        <tr>
+          <th scope="row" class="py-1 pr-4 text-[clamp(1rem,1.6vw,1.4375rem)] leading-tight font-medium">{feature}</th>
+          {has.map((yes, i) => (
+            <td class="p-1 pl-0">
+              <span class:list={['block h-[clamp(2.25rem,3.6vw,3.25rem)]', yes ? (i === 0 ? 'bg-violet' : 'bg-ink') : 'bg-ink/8']}><span class="sr-only">{yes ? 'Yes' : 'No'}</span></span>
+            </td>
           ))}
         </tr>
-      </thead>
-      <tbody class="divide-y divide-border">
-        {rows.map((row) => (
-          <tr>
-            <th scope="row" class="py-3 px-4 text-left text-text font-medium sticky left-0 bg-bg">{row.feature}</th>
-            {row.values.map((v, idx) => (
-              <td class:list={["py-3 px-4 text-center", idx === 0 && "bg-brand-bg"]}>
-                {v
-                  ? <span class="text-success" aria-label="supports">✓</span>
-                  : <span class="text-text-subtle" aria-label="does not support">✗</span>}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+      ))}
+    </tbody>
+  </table>
+  <p class="mt-8 max-w-[40em]" data-rise>A filled block means yes. This is what each app says it does in December 2026. Something wrong? <a class="link font-bold" href="https://github.com/stratif-io/tofa/edit/main/landing/src/components/Compare.astro" data-umami-event="link-compare-pr">Open a pull request</a>. In more detail: <a class="link font-bold" href="/guides/mac-authenticator-apps" data-umami-event="link-guide-mac-apps">apps for the Mac</a>, <a class="link font-bold" href="/guides/totp-cli" data-umami-event="link-guide-totp-cli">commands for the terminal</a>.</p>
 </section>

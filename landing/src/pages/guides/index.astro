@@ -1,0 +1,24 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Bar from '../../components/Bar.astro';
+import Footer from '../../components/Footer.astro';
+
+const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.data.order);
+---
+<Base title="Guides: 2FA codes on your computer, step by step | TOFA" description="Short guides about 2FA codes on a Mac, on Linux and in scripts: what to use, how to move your accounts, and what each app lets you take away.">
+  <Bar always />
+  <main id="main" class="bg-paper px-margin pt-[clamp(2.5rem,6vw,5.5rem)] pb-section">
+    <h1 class="-ml-[0.04em] text-title">Short guides.</h1>
+    <p class="mt-8 max-w-[33em] text-lead font-medium">Questions that people ask about 2FA codes on a computer, each with its answer first and the commands after it.</p>
+    <ul class="mt-14 grid gap-x-16 gap-y-12 md:grid-cols-2">
+      {guides.map(({ id, data }) => (
+        <li data-rise>
+          <h2 class="text-subtitle"><a class="link" href={`/guides/${id}`}>{data.heading}</a></h2>
+          <p class="mt-4 max-w-[34em]">{data.description}</p>
+        </li>
+      ))}
+    </ul>
+  </main>
+  <Footer />
+</Base>

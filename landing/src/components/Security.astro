@@ -1,29 +1,24 @@
 ---
+import { readFileSync } from 'node:fs';
+import Vault from './Vault';
+
+const facts = [
+  { title: 'Encrypted for real', text: 'AES-256-GCM, with a key that Argon2id makes from your passphrase: 64 MiB of memory and three passes for every guess.' },
+  { title: 'Nothing goes out', text: 'The tofa command never opens a connection. The Mac app only asks GitHub for new versions, and you can turn that off.', proof: { label: 'The rule that refuses any other', href: 'https://github.com/stratif-io/tofa/blob/main/deny.toml' } },
+  { title: 'Locked when you leave', text: 'After ten minutes without a key, the passphrase is wiped from memory and the vault closes. You choose the delay.' },
+  { title: 'Nobody can recover it', text: 'Lose the file or the passphrase, and the codes are gone. Keep a copy: sync the file, export it, or print the QR codes.' },
+];
 ---
-<section id="security" class="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-  <div class="grid lg:grid-cols-[1fr_1.4fr] gap-10 items-start">
-    <div>
-      <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
-        Your vault. <span class="italic font-medium text-brand">Your responsibility.</span>
-      </h2>
-      <p class="mt-4 text-text-muted">AES-256-GCM with an Argon2id-derived key. The passphrase never touches disk — it stays in memory while the vault is open, and is erased when it locks.</p>
-      <a href="https://docs.tofa.stratif.io/security.html" data-umami-event="link-security-threat-model" class="mt-5 inline-flex items-center gap-2 font-mono text-sm text-brand hover:underline">Read the full threat model →</a>
-    </div>
-    <div class="space-y-4">
-      <aside role="note" aria-label="Security model summary" class="rounded-tofa-lg bg-brand-bg border border-brand/25 p-5 text-text">
-        <p class="font-display text-lg leading-snug">
-          No cloud means no recovery. If you lose the file, no one can restore it. If you forget the passphrase, no one can decrypt it. There is no "forgot password" link, and that's the point.
-        </p>
-      </aside>
-      <div class="rounded-tofa-lg bg-surface border border-border p-5">
-        <h3 class="font-mono uppercase text-[11px] tracking-widest text-text-subtle mb-3">Back up the vault yourself</h3>
-        <ul class="space-y-2 text-sm text-text-muted">
-          <li>Drop the file in iCloud Drive, Dropbox, or any folder your OS syncs</li>
-          <li>Run <code class="font-mono text-text">tofa export</code> and stash the JSON in a password manager</li>
-          <li>Use <code class="font-mono text-text">tofa qr &lt;name&gt;</code> to print a paper backup</li>
-          <li>Click <strong class="text-text">Save all</strong> in the macOS app for a zip with one QR PNG per account + a printable one-pager</li>
-        </ul>
+<section id="security" class="bg-ink px-margin py-section text-paper [--behind:var(--color-ink)]">
+  <h2 class="-ml-[0.04em] text-title text-violet" data-rise>This is a whole vault.</h2>
+  <Vault file={readFileSync('public/demo-vault.enc', 'base64')} client:visible={{ rootMargin: '400px' }} />
+  <div class="mt-section grid gap-x-10 gap-y-10 sm:grid-cols-2 xl:grid-cols-4">
+    {facts.map(({ title, text, proof }, i) => (
+      <div data-rise style={`--rank: ${i}`}>
+        <h3 class="text-heading text-violet">{title}</h3>
+        <p class="mt-3 max-w-[27em]">{text}{proof && <>{' '}<a class="link font-bold text-violet" href={proof.href} data-umami-event="link-security-deny">{proof.label}</a>.</>}</p>
       </div>
-    </div>
+    ))}
   </div>
+  <p class="mt-12"><a class="link font-bold text-violet" href="https://docs.tofa.stratif.io/security.html" data-umami-event="link-security-threat-model">Read the threat model</a></p>
 </section>

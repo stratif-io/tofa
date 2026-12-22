@@ -3,32 +3,38 @@
 <head>
 <meta charset="UTF-8">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=JetBrains+Mono:wght@500&display=swap');
-  html,body { margin:0; padding:0; width:1200px; height:630px; }
-  body {
-    background: radial-gradient(80% 100% at 80% 30%, #2a1f4a 0%, #14131f 60%, #0a0a12 100%);
-    color: #e8e6f0;
-    font-family: 'Fraunces', Georgia, serif;
-    padding: 80px 90px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .top { display:flex; align-items:center; gap: 14px; }
-  .top svg { width: 56px; height: 56px; color:#b89eff; }
-  .top .name { font-weight: 700; font-size: 28px; letter-spacing: -0.01em;}
-  h1 { font-size: 84px; font-weight: 700; line-height: 1.02; letter-spacing: -0.03em; margin: 0; max-width: 1000px;}
-  h1 em { font-style: italic; font-weight: 500; color: #b89eff; }
-  .url { font-family: 'JetBrains Mono', monospace; font-size: 22px; color:#a09cb0; }
+  /* The first screen of the site, for a picture that is often seen no wider than a hand. */
+  @font-face { font-family: 'Schibsted Grotesk'; src: url('../src/assets/fonts/schibsted-grotesk.woff2'); font-weight: 400 900; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { position: relative; font-family: 'Schibsted Grotesk'; }
+  .face { position: absolute; inset: 0; box-sizing: border-box; padding: 40px 44px 44px; display: flex; flex-direction: column; justify-content: space-between; background: #0a0a12; color: #b89eff; --behind: #0a0a12; }
+  .face + .face { background: #b89eff; color: #0a0a12; --behind: #b89eff; clip-path: inset(0 38% 0 0); }
+  h1 { margin: 0 0 0 -6px; font-size: 134px; line-height: 0.88; letter-spacing: -0.052em; font-weight: 900; }
+  p { margin: 0; display: flex; align-items: center; gap: 16px; font-size: 38px; font-weight: 700; letter-spacing: -0.02em; }
+  p svg { height: 60px; }
+  .digits { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; height: 218px; }
+  .digits svg { width: 100%; height: 100%; }
 </style>
 </head>
 <body>
-  <div class="top">
-    <svg viewBox="0 0 128 128" fill="currentColor"><path d="M 64 14 C 78 14 92 18 102 22 C 104 23 106 25 106 28 V 60 C 106 86 90 104 66 114 C 65 114 63 114 62 114 C 38 104 22 86 22 60 V 28 C 22 25 24 23 26 22 C 36 18 50 14 64 14 Z"/><rect x="40" y="46" width="18" height="18" rx="3" fill="#0a0a12"/><rect x="46" y="52" width="6" height="6" rx="1" fill="currentColor"/><path d="M 70 56 Q 79 50 88 56" stroke="#0a0a12" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M 48 82 Q 64 94 80 82" stroke="#0a0a12" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
-    <span class="name">TOFA</span>
+<template>
+  <div class="face">
+    <h1>Leave your phone<br>in your pocket.</h1>
+    <p>
+      <svg viewBox="18 10 92 108"><path fill="currentColor" d="M64 14C78 14 92 18 102 22C104 23 106 25 106 28V60C106 86 90 104 66 114C65 114 63 114 62 114C38 104 22 86 22 60V28C22 25 24 23 26 22C36 18 50 14 64 14Z"/><rect x="40" y="46" width="18" height="18" rx="3" fill="var(--behind)"/><rect x="46" y="52" width="6" height="6" rx="1" fill="currentColor"/><path d="M70 56Q79 50 88 56M48 82Q64 94 80 82" stroke="var(--behind)" stroke-width="4.5" fill="none" stroke-linecap="round"/></svg>
+      TOFA, 2FA codes in your terminal and menu bar
+    </p>
+    <div class="digits"></div>
   </div>
-  <h1>Stop grabbing your <em>phone</em> for codes.</h1>
-  <div class="url">tofa.stratif.io · open source · MIT</div>
+</template>
+<script>
+  /** Called by build-og.mjs with the two halves of a code, as the paths of `src/lib/blocks.ts`. */
+  function draw(halves, viewBox) {
+    const { content } = document.querySelector('template');
+    content.querySelector('.digits').innerHTML = halves.map((path) => `<svg viewBox="${viewBox}" preserveAspectRatio="none" shape-rendering="crispEdges"><path fill="currentColor" d="${path}"/></svg>`).join('');
+    document.body.append(content.cloneNode(true), content.cloneNode(true));
+    return document.fonts.ready.then(() => {});
+  }
+</script>
 </body>
 </html>

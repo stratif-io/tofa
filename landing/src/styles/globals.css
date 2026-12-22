@@ -1,147 +1,177 @@
 @import 'tailwindcss' source('..');
-@import './tokens.css' layer(base);
 
-/* The design tokens as classes: `bg-brand`, `rounded-tofa-md`… `inline` puts the token itself in
-   the class, so that it follows the theme. */
-@theme inline {
-  --color-bg: var(--bg);
-  --color-bg-elevated: var(--bg-elevated);
-  --color-bg-sunken: var(--bg-sunken);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-text: var(--text);
-  --color-text-muted: var(--text-muted);
-  --color-text-subtle: var(--text-subtle);
-  --color-brand: var(--brand);
-  --color-brand-bg: var(--brand-bg);
-  --color-brand-hover: var(--brand-hover);
-  --color-on-brand: var(--on-brand);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-danger: var(--danger);
-  --color-accent: var(--accent);
+/* Cut down to what the site writes: see "Fonts" in the README. */
+@font-face { font-family: 'Schibsted Grotesk'; src: url('../assets/fonts/schibsted-grotesk.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../assets/fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+/* The two faces of the menu bar app, for the piece of it that the page shows. */
+@font-face { font-family: 'Inter'; src: url('../assets/fonts/inter-app.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('../assets/fonts/fraunces-tofa.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
-  --color-purple-50: var(--purple-50); --color-purple-100: var(--purple-100); --color-purple-200: var(--purple-200);
-  --color-purple-300: var(--purple-300); --color-purple-400: var(--purple-400); --color-purple-500: var(--purple-500);
-  --color-purple-600: var(--purple-600); --color-purple-700: var(--purple-700); --color-purple-800: var(--purple-800);
-  --color-purple-900: var(--purple-900);
+@theme {
+  /* The colours of the product, and nothing else. */
+  --color-ink: #0a0a12;
+  --color-paper: #f4f3f8;
+  --color-violet: #b89eff;
+  --color-amber: #fbbf24;
+  --color-red: #f87171;
+  --color-green: #4ade80;
 
-  --color-ink-50: var(--ink-50); --color-ink-100: var(--ink-100); --color-ink-200: var(--ink-200);
-  --color-ink-300: var(--ink-300); --color-ink-400: var(--ink-400); --color-ink-500: var(--ink-500);
-  --color-ink-600: var(--ink-600); --color-ink-700: var(--ink-700); --color-ink-800: var(--ink-800);
-  --color-ink-900: var(--ink-900);
+  /* Inside the pieces of the interface. */
+  --color-panel: #14131f;
+  --color-raised: #25233a;
+  --color-line: #2a2a3a;
+  --color-text: #e8e6f0;
+  --color-muted: #a09cb0;
 
-  --font-display: var(--font-display), Georgia, serif;
-  --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-mono: var(--font-mono), 'SF Mono', monospace;
+  --font-sans: 'Schibsted Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-app: 'Inter', system-ui, sans-serif;
+  --font-app-title: 'Fraunces', Georgia, serif;
 
-  --radius-tofa-sm: var(--r-sm);
-  --radius-tofa-md: var(--r-md);
-  --radius-tofa-lg: var(--r-lg);
-  --radius-tofa-xl: var(--r-xl);
+  /* The sizes of the page. The first two are for headlines, and also give way on a low screen. */
+  --text-display: clamp(2rem, min(10.6vw, 14.5svh), 10.5rem);
+  --text-display--line-height: 0.88;
+  --text-display--letter-spacing: -0.052em;
+  --text-display--font-weight: 900;
+  --text-title: clamp(2.5rem, 7.4vw, 6.75rem);
+  --text-title--line-height: 0.92;
+  --text-title--letter-spacing: -0.05em;
+  --text-title--font-weight: 900;
+  --text-subtitle: clamp(2rem, 3.95vw, 3.5rem);
+  --text-subtitle--line-height: 0.98;
+  --text-subtitle--letter-spacing: -0.045em;
+  --text-subtitle--font-weight: 900;
+  --text-heading: 1.625rem;
+  --text-heading--line-height: 1.15;
+  --text-heading--letter-spacing: -0.03em;
+  --text-heading--font-weight: 900;
+  --text-lead: clamp(1.1875rem, 1.6vw, 1.4375rem);
+  --text-lead--line-height: 1.42;
+  --text-body: 1.125rem;
+  --text-body--line-height: 1.5;
 
-  --ease-tofa-out: var(--ease-out);
-  --ease-tofa-inout: var(--ease-in-out);
-}
-
-/* Landing-specific token overrides — the upstream design system's defaults
-   sit just under WCAG AA for body text in places. Bump them on the landing
-   surface only (the app keeps its original values).
-   - dark: --text-muted ink-400 → ink-300 lifts contrast 4.21:1 → ~7.5:1.
-   - dark: --text-subtle #5a5870 → ink-400 lifts contrast 4.4:1 → ~5.8:1.
-   - light: --text-subtle ink-300 → ink-500 lifts contrast 2.5:1 → ~5.6:1.
-   - light: --bg-elevated / --on-brand pure-white → tinted toward brand. */
-:root:not([data-theme="light"]) {
-  --text-muted:  var(--ink-300);
-  --text-subtle: var(--ink-400);
-}
-[data-theme="light"] {
-  --text-subtle:  var(--ink-500);
-  --bg-elevated:  #fdfcff;
-  --on-brand:     #fdfcff;
-}
-
-/* Sir Wink mascot — canonical colors per docs/design/assets/svg/tofa-wink-*.svg.
-   Body shade flips with theme; face is always dark ink (never white). */
-:root:not([data-theme="light"]) {
-  --wink-body: #b89eff;
-  --wink-face: #0a0a12;
-}
-[data-theme="light"] {
-  --wink-body: #7C5CFF;
-  --wink-face: #0a0a12;
+  --spacing-margin: clamp(1.25rem, 2.3vw, 2rem);
+  --spacing-section: clamp(4.5rem, 9vw, 8.5rem);
 }
 
 @layer base {
-  html { background: var(--bg); color: var(--text); font-family: var(--font-body); }
-  body { min-height: 100dvh; }
+  :root { --now: var(--color-violet); color-scheme: dark; }
+  :root[data-urgency='soon'] { --now: var(--color-amber); }
+  :root[data-urgency='now'] { --now: var(--color-red); }
+
+  html { background: var(--color-ink); scroll-behavior: smooth; scroll-padding-top: 4rem; }
+  body { color: var(--color-ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--text-body--line-height); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  .text-display, .text-title, .text-subtitle, .font-black { word-spacing: 0.08em; } /* Their letters are so close that the words would touch. */
   button { cursor: pointer; }
-
-  /* Focus ring (matches design system) */
-  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+  code, kbd, pre, samp { font-family: var(--font-mono); font-variant-ligatures: none; }
+  ::selection { background: var(--color-ink); color: var(--color-violet); }
+  ::marker { font-variant-numeric: normal; } /* Browsers ask for figures of one width, which spaces the full stop too. */
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
 }
 
-/* Visually hidden until focused (skip link) */
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-.focus\:not-sr-only:focus { position: static; width: auto; height: auto; padding: 0.5rem 1rem; margin: 0; overflow: visible; clip: auto; white-space: normal; background: var(--brand); color: var(--on-brand); border-radius: var(--r-md); }
-
-/* Hero OTP rain — subtle popping 6-digit codes in the background. Peak
-   opacity is tuned per theme: dark uses the lighter purple-300 brand so a
-   little goes a long way; light uses a darker shade (purple-700) at a
-   higher peak so the codes are visible against near-white instead of
-   washing out. */
-.otp-rain { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.otp-rain .otp {
-  position: absolute;
-  font-family: var(--font-mono);
-  color: var(--brand);
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.92);
-  animation-name: otp-pop;
-  animation-iteration-count: infinite;
-  animation-timing-function: ease-out;
-  user-select: none;
-}
-[data-theme="light"] .otp-rain .otp {
-  color: var(--purple-700);
-  animation-name: otp-pop-light;
-}
-@keyframes otp-pop {
-  0%, 100% { opacity: 0;    transform: translate(-50%, -50%) scale(0.94); }
-  18%      { opacity: 0.08; transform: translate(-50%, -50%) scale(1); }
-  70%      { opacity: 0.08; transform: translate(-50%, -50%) scale(1); }
-  92%      { opacity: 0;    transform: translate(-50%, -50%) scale(1.04); }
-}
-@keyframes otp-pop-light {
-  0%, 100% { opacity: 0;    transform: translate(-50%, -50%) scale(0.94); }
-  18%      { opacity: 0.18; transform: translate(-50%, -50%) scale(1); }
-  70%      { opacity: 0.18; transform: translate(-50%, -50%) scale(1); }
-  92%      { opacity: 0;    transform: translate(-50%, -50%) scale(1.04); }
+/* A piece of the interface: its own borders, sizes and colours, always on ink. */
+@utility interface {
+  background: var(--color-ink);
+  color: var(--color-text);
+  font-variant-ligatures: none;
+  ::selection { background: var(--color-violet); color: var(--color-ink); }
 }
 
-/* Easter egg: double-click Sir Wink → the right (closed) eye opens,
-   pauses, then winks closed again. Left eye stays open throughout. */
-[data-tofa-wink] .tofa-eye.eye-r .open { opacity: 0; }
-[data-tofa-wink].winking .tofa-eye.eye-r .closed { animation: tofa-eye-wink-close 700ms ease-in-out; }
-[data-tofa-wink].winking .tofa-eye.eye-r .open   { animation: tofa-eye-wink-open  700ms ease-in-out; }
-@keyframes tofa-eye-wink-close {
-  0%, 100% { opacity: 1; }
-  25%, 75% { opacity: 0; }
-}
-@keyframes tofa-eye-wink-open {
-  0%, 100% { opacity: 0; }
-  25%, 75% { opacity: 1; }
+/* A link inside a text. */
+@utility link {
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.18em;
+  transition: text-underline-offset 160ms ease-out;
+  &:hover { text-underline-offset: 0.3em; }
 }
 
-/* Reduced motion */
+/* A filled button: `--behind` is the colour of what it lies on. */
+@utility button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.75rem;
+  padding: 0 1.875rem;
+  background: currentColor;
+  font-size: var(--text-lead);
+  font-weight: 700;
+  transition: transform 160ms ease-out;
+  > span { color: var(--behind); }
+  &:hover, &.is-hover { transform: translateY(-4px); }
+  &:active { transform: translateY(0); transition-duration: 40ms; }
+}
+
+/*
+ * The first screen is the countdown of the interface: a field of colour that covers what is left of
+ * the code's thirty seconds. Everything is drawn twice, on the ground and on the field, in opposite
+ * colours. The field slides out to the left and what it carries slides back by as much, so only
+ * its edge moves, and the browser does it without redrawing anything. It waits for a tenth of a
+ * second before it covers everything again, so that the new code and its colour are there first.
+ */
+.gauge { position: relative; overflow: clip; background: var(--color-ink); color: var(--color-violet); --behind: var(--color-ink); }
+.gauge-field { display: none; position: absolute; inset: 0; overflow: hidden; background: var(--now); color: var(--color-ink); --behind: var(--now); pointer-events: none; }
+.gauge-field .is-focus { outline: 3px solid; outline-offset: 4px; }
+.countdown { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .live .gauge-field { display: block; }
+  .live .countdown { visibility: inherit; }
+  .live :is(.gauge-field, .countdown) { animation: empty 30s linear var(--since, 0s) infinite; }
+  .live .gauge-field > * { animation: stay 30s linear var(--since, 0s) infinite; }
+}
+@keyframes empty { 0%, 0.33% { transform: translateX(-100%); } 0.34% { transform: translateX(-0.34%); } to { transform: translateX(-100%); } }
+@keyframes stay { 0%, 0.33% { transform: translateX(100%); } 0.34% { transform: translateX(0.34%); } to { transform: translateX(100%); } }
+
+/* The text of a guide, which comes from Markdown. */
+.guide {
+  max-width: 47rem;
+  font-size: 1.1875rem;
+  line-height: 1.55;
+  > * + * { margin-top: 1.1em; }
+  > h2 { margin-top: 1.9em; font-size: var(--text-subtitle); font-weight: 900; line-height: 1; letter-spacing: -0.045em; word-spacing: 0.08em; }
+  > h2:first-child { margin-top: 0; }
+  > h2 + * { margin-top: 0.6em; }
+  > h3 { margin-top: 1.7em; font-size: var(--text-heading); font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; }
+  a { font-weight: 700; text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.18em; }
+  li + li { margin-top: 0.4em; }
+  ul { list-style: disc; padding-left: 1.2em; }
+  ol { list-style: decimal; padding-left: 1.4em; }
+  code { font-size: 0.92em; font-weight: 700; overflow-wrap: break-word; }
+  pre { overflow-x: auto; padding: 1.25rem 1.5rem; background: var(--color-ink); color: var(--color-paper); line-height: 1.65; }
+  pre code { font-size: 1.0625rem; font-weight: 400; }
+  .language-text { white-space: pre-wrap; overflow-wrap: anywhere; } /* Something to read, not to type: a link, a picture of a line. */
+  blockquote { padding: 1.1rem 1.5rem; background: var(--color-violet); font-weight: 500; }
+  table { width: 100%; text-align: left; line-height: 1.35; }
+  :is(th, td) { padding: 0.7rem 1rem; vertical-align: baseline; }
+  thead th { padding-top: 0; font-weight: 500; }
+  tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+  td:first-child { font-weight: 700; }
+
+  /* A phone is too narrow for a table: each row becomes a block, under the name that it starts with. */
+  @media (width < 40rem) {
+    pre { padding: 1rem 1.125rem; }
+    pre code { font-size: 0.9375rem; white-space: pre-wrap; text-indent: 2ch hanging each-line; }
+    :is(table, tbody, tr, td) { display: block; }
+    thead, td:empty { display: none; }
+    tr { padding: 1rem 1.25rem; }
+    td { padding: 0.15rem 0; }
+    td:first-child { font-size: 1.3em; font-weight: 900; letter-spacing: -0.03em; word-spacing: 0.08em; }
+    td:not(:first-child)::before { content: attr(data-title); display: block; margin-top: 0.4rem; font-size: 0.85em; font-weight: 500; opacity: 0.75; }
+  }
+}
+
+/* Sir Wink's right eye is closed. It opens for a moment, and there is the wink. */
+.wink .open { opacity: 0; }
+.wink.is-awake .open { opacity: 1; }
+.wink.is-awake .closed { opacity: 0; }
+
+/* What is below the screen waits a little lower, and rises when it comes into view. It is never hidden. */
+[data-rise] { transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1); transition-delay: calc(var(--rank, 0) * 80ms); }
+[data-rise].is-low { transform: translateY(3.5rem); }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-  [data-tofa-wink].winking .tofa-eye.eye-r .closed,
-  [data-tofa-wink].winking .tofa-eye.eye-r .open { animation: none; }
-  .otp-rain { display: none; }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
 }

@@ -1,0 +1,24 @@
+---
+import { EXAMPLE } from '../lib/clock';
+import { ACCOUNTS } from '../lib/demo';
+import { totp } from '../lib/totp';
+
+const aws = totp(ACCOUNTS.find(({ issuer }) => issuer === 'AWS')!.secret, EXAMPLE.step);
+---
+<section id="scripts" class="bg-ink px-margin py-section text-paper">
+  <h2 class="-ml-[0.04em] text-title text-violet" data-rise>Or never see it at all.</h2>
+  <p class="mt-8 max-w-[33em] text-lead font-medium" data-rise>Add <code>--raw</code> and the code goes straight to the command that asks for it. The only thing left to type is your passphrase.</p>
+
+  <div class="mt-16 grid gap-16">
+    <div data-rise>
+      <pre class="text-[clamp(0.875rem,4.1vw,3.625rem)] leading-tight font-bold tracking-[-0.03em] whitespace-pre-wrap"><code>aws sts get-session-token \
+  --serial-number $MFA_DEVICE \
+  --token-code <span class="text-violet">$(tofa code aws --raw)</span></code></pre>
+      <p class="mt-5 max-w-[36em]">AWS receives <code class="font-bold text-(--now)" data-code="AWS" data-raw>{aws}</code>. With access keys, no passkey works on its command line: it has to be six digits. <a class="link" href="/guides/aws-cli-mfa" data-umami-event="link-guide-aws">AWS without your phone</a></p>
+    </div>
+    <div class="grid items-end gap-x-16 gap-y-5 lg:grid-cols-[3fr_2fr]" data-rise>
+      <pre class="text-[clamp(0.875rem,2.3vw,2.125rem)] leading-snug font-bold tracking-[-0.02em] whitespace-pre-wrap"><code>mfa_process = <span class="text-violet">tofa code aws --raw</span></code></pre>
+      <p class="max-w-[30em]">With aws-vault, that line is enough, and Terraform follows. RubyGems, saml2aws and openfortivpn take a code as an argument too. <a class="link" href="https://docs.tofa.stratif.io/recipes/scripting.html" data-umami-event="link-scripts-docs">More about scripts</a></p>
+    </div>
+  </div>
+</section>

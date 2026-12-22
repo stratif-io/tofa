@@ -1,0 +1,9 @@
+---
+/** The title of a guide and its answer. `layouts/Guide` draws it twice; the second one is only a picture. */
+const { heading, answer, double = false } = Astro.props as { heading: string; answer: string; double?: boolean };
+const Title = double ? 'p' : 'h1';
+---
+<div class="gauge-face px-margin pt-[clamp(2.5rem,6vw,5.5rem)] pb-[clamp(2.5rem,5vw,4.5rem)]">
+  <Title class="-ml-[0.04em] max-w-[12em] text-title text-balance">{heading}</Title>
+  <p class="mt-8 max-w-[36em] text-lead font-medium">{answer}</p>
+</div>

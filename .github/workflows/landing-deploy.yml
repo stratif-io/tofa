@@ -95,3 +95,16 @@ jobs:
           ssh ubuntu@ns3150446.ip-51-83-100.eu "$VERSION" <<< "GITHUB_TOKEN=$REGISTRY_TOKEN"
       - name: See it as visitors do
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null https://tofa.stratif.io/
+      # Bing and the engines that share its index read these pages again at once, instead of in a
+      # few weeks. Google only follows the site map. The key is public: it proves who owns the site,
+      # which serves it at /571430ed9d51e39637328e9bdadcb44f.txt.
+      - name: Tell the search engines
+        continue-on-error: true
+        env:
+          KEY: 571430ed9d51e39637328e9bdadcb44f
+        run: |
+          curl -fsS https://tofa.stratif.io/sitemap-0.xml \
+            | grep -oE 'https://tofa\.stratif\.io[^<]*' \
+            | jq --null-input --raw-input --arg key "$KEY" \
+              '{host: "tofa.stratif.io", key: $key, urlList: [inputs]}' \
+            | curl -fsS --json @- https://api.indexnow.org/indexnow

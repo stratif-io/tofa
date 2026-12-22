@@ -1,5 +1,6 @@
 ---
 import '../styles/globals.css';
+import text from '../assets/fonts/schibsted-grotesk.woff2?url';
 import { resolveSeo, SITE, type SeoProps } from '../lib/seo';
 
 interface Props extends SeoProps {
@@ -7,6 +8,7 @@ interface Props extends SeoProps {
 }
 const { jsonLd = [], ...seoProps } = Astro.props;
 const seo = resolveSeo(seoProps);
+const url = new URL(Astro.url.pathname, SITE.url).href.replace(/\/$/, '');
 
 // Umami analytics — self-hosted at analytics.stratif.io. Script and
 // /api/send are publicly bypassed in papa-data-infra's Caddy block.
@@ -19,20 +21,18 @@ const UMAMI_SRC = 'https://analytics.stratif.io/script.js';
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark light" />
   <title>{seo.title}</title>
   <meta name="description" content={seo.description} />
-  <link rel="canonical" href={seo.canonical} />
-  <meta name="theme-color" content="#0a0a12" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f4f3f8" media="(prefers-color-scheme: light)" />
+  {seo.index ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
+  <meta name="theme-color" content="#0a0a12" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 
   <!-- Open Graph -->
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content={seo.canonical} />
+  <meta property="og:type" content={seo.type} />
+  <meta property="og:url" content={url} />
   <meta property="og:title" content={seo.title} />
   <meta property="og:description" content={seo.description} />
-  <meta property="og:image" content={seo.ogImage} />
+  <meta property="og:image" content={SITE.ogImage} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:site_name" content={SITE.name} />
@@ -41,32 +41,19 @@ const UMAMI_SRC = 'https://analytics.stratif.io/script.js';
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content={seo.title} />
   <meta name="twitter:description" content={seo.description} />
-  <meta name="twitter:image" content={seo.ogImage} />
+  <meta name="twitter:image" content={SITE.ogImage} />
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    rel="preload"
-    as="style"
-    href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap"
-  />
-  <link
-    rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
-  />
+  <link rel="preload" href={text} as="font" type="font/woff2" crossorigin />
 
-  <!-- Theme bootstrap — must run before paint to avoid FOUC -->
+  <!-- Before the first paint: where the countdown is, so that the field starts in the right place. -->
   <script is:inline>
     (() => {
-      try {
-        const stored = localStorage.getItem('tofa-theme');
-        if (stored === 'light') {
-          document.documentElement.setAttribute('data-theme', 'light');
-        } else if (stored !== 'dark' && window.matchMedia('(prefers-color-scheme: light)').matches) {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-      } catch (_) { /* localStorage may be disabled */ }
+      const { classList, dataset, style } = document.documentElement;
+      const since = (Date.now() / 1000) % 30;
+      const left = 30 - Math.floor(since);
+      classList.add('live');
+      dataset.urgency = left < 5 ? 'now' : left < 10 ? 'soon' : 'calm';
+      style.setProperty('--since', `${-since}s`);
     })();
   </script>
 
@@ -85,26 +72,13 @@ const UMAMI_SRC = 'https://analytics.stratif.io/script.js';
     />
   )}
 </head>
-<body class="bg-bg text-text font-sans antialiased">
-  <a href="#main" class="sr-only focus:not-sr-only">Skip to content</a>
+<body class="antialiased">
+  <a href="#main" class="sr-only z-10 bg-paper p-4 font-bold text-ink focus:not-sr-only focus:absolute">Skip to content</a>
   <slot />
-
-  <!-- Easter egg: double-click Sir Wink and he blinks. Skipped inside <a> so navigation isn't hijacked. -->
-  <script is:inline>
-    (() => {
-      const wire = (el) => {
-        if (el.closest('a')) return;
-        el.addEventListener('dblclick', (e) => {
-          e.preventDefault();
-          el.classList.remove('winking');
-          // force reflow so re-adding the class restarts the animation if double-clicked rapidly
-          void el.getBoundingClientRect();
-          el.classList.add('winking');
-          window.setTimeout(() => el.classList.remove('winking'), 720);
-        });
-      };
-      document.querySelectorAll('[data-tofa-wink]').forEach(wire);
-    })();
+  <script>
+    import { riseOnScroll, startCountdown } from '../lib/gauge';
+    startCountdown();
+    riseOnScroll();
   </script>
 </body>
 </html>

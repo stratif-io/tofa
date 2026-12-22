@@ -1,3 +1,6 @@
+<!-- title: tofa remove: delete a 2FA account from the vault -->
+<!-- description: Remove an account from your TOFA vault. It asks before it deletes, and does nothing when several accounts match. -->
+
 # tofa remove
 
 Remove an account from the vault, after a confirmation.

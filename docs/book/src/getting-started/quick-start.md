@@ -1,3 +1,6 @@
+<!-- title: Quick start: your first 2FA code in the terminal -->
+<!-- description: Create an encrypted vault, add an account from its key or its QR code, then print its TOTP code or copy it. Four short steps. -->
+
 # Quick start
 
 ## 1. Create a vault

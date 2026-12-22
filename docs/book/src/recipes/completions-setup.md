@@ -1,3 +1,6 @@
+<!-- title: Set up shell completions for tofa -->
+<!-- description: Complete the commands and options of tofa with the Tab key, in zsh, bash, fish or PowerShell. -->
+
 # Shell completions
 
 `tofa completions <shell>` prints completions to stdout. Install them once

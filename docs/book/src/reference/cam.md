@@ -1,3 +1,6 @@
+<!-- title: tofa cam: scan a 2FA QR code with your webcam -->
+<!-- description: Show a TOTP QR code to the camera of your computer and its accounts are in the vault. The picture never leaves your machine. -->
+
 # tofa cam
 
 Show a QR code to the camera, in a page of your browser, to add its accounts.

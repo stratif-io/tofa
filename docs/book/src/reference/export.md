@@ -1,3 +1,6 @@
+<!-- title: tofa export: get your TOTP secrets back, as JSON or links -->
+<!-- description: Write every account to a plain-text file, as JSON or as otpauth:// links that most authenticator apps import. Nothing locks you in. -->
+
 # tofa export
 
 Write every account to a file in **plain text**: as JSON, which `tofa import`

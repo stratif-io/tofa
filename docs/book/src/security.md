@@ -1,3 +1,6 @@
+<!-- title: TOFA security model: encryption, memory, network -->
+<!-- description: How TOFA protects your 2FA secrets with Argon2id and AES-256-GCM, what it does not protect them from, and how to check what you install. -->
+
 # Security model
 
 ## Threat model

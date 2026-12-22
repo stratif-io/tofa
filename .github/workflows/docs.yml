@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'docs/book/**'
+      - 'xtask/src/pages.rs'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -27,10 +28,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/rust
+        with:
+          cache: docs
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: mdbook@0.4.52
       - run: mdbook build docs/book
+      - run: cargo run --locked -p xtask -- finish-docs
       - run: echo docs.tofa.stratif.io > docs/book/dist/CNAME
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

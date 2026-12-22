@@ -1,27 +1,34 @@
-# tofa
+<!-- title: TOFA documentation: 2FA codes in the terminal -->
+<!-- description: Install TOFA, import your accounts, print TOTP codes from the command line and use them in scripts. Offline and encrypted, on macOS and Linux. -->
 
-<div align="center">
-  <img src="./hero-tui.png" alt="TOFA TUI showing 21 accounts with live OTP codes" height="380" />
-  &nbsp;
-  <img src="./hero-app.png" alt="TOFA macOS menu bar app showing the same accounts" height="380" />
-</div>
+# TOFA documentation
 
-`tofa` is an offline, encrypted 2FA tool for the terminal. Secrets stay on your
-machine in an `AES-256-GCM` vault — no cloud, no account, no telemetry.
+![The same 2FA code in a shell, in the full-screen terminal and in the Mac app](./three-faces.webp)
 
-> Looking for the marketing site, installer one-liner, demos, and FAQ?
-> → **<https://tofa.stratif.io>**
+TOFA is an open-source authenticator for macOS and Linux terminals, and the Mac
+menu bar. Your 2FA codes stay offline, in one encrypted file: no account, no
+cloud, no telemetry.
 
-This site primarily documents the **command-line interface** and its
-companion TUI. The macOS menu bar app — pictured above — reads the same
-vault and is covered in the [project README](https://github.com/stratif-io/tofa).
+These pages are about the `tofa` command and its full-screen terminal. The menu
+bar app opens the same vault: you can get it from
+[the site](https://tofa.stratif.io/#install), and see all three at work there.
 
-## What's in here
+## Start here
 
-- **[Getting started](./getting-started/installation.md)** — install, create a
-  vault, add your first account.
-- **[CLI reference](./reference/overview.md)** — every subcommand, with options
+- **[Install it](./getting-started/installation.md)**, with one line of `curl`,
+  Homebrew or Cargo.
+- **[Quick start](./getting-started/quick-start.md)**: a vault, an account, a
+  code.
+- **[Import your accounts](./reference/import.md)** from Google Authenticator,
+  Aegis, 2FAS, Bitwarden and others.
+
+## Then
+
+- **[Command reference](./reference/overview.md)**: every command, with options
   taken from the source.
-- **[Recipes](./recipes/import-from-aegis.md)** — common workflows like
-  importing from Aegis or scripting with `TOFA_PASSPHRASE`.
-- **[Security model](./security.md)** — what the vault protects, and how.
+- **[Recipes](./recipes/scripting.md)**: codes in scripts, in the clipboard, or
+  in another authenticator.
+- **[Security model](./security.md)**: what the vault protects, what it does not,
+  and how.
+- **[Guides](https://tofa.stratif.io/guides)**, on the site: leaving Google
+  Authenticator or Authy, AWS without a phone, and how the other tools compare.

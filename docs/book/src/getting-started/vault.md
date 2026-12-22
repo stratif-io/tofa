@@ -1,3 +1,6 @@
+<!-- title: The TOFA vault: where it is, when it locks, how to share it -->
+<!-- description: Where TOFA keeps your 2FA secrets on macOS and Linux, when it locks, how to change its passphrase, and what to know before you sync the file. -->
+
 # Vault & passphrase
 
 The vault is a single AES-256-GCM-encrypted file containing every account's

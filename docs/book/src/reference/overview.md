@@ -1,3 +1,6 @@
+<!-- title: tofa command reference: commands, options, variables -->
+<!-- description: Every tofa command, the global options, and the environment variables TOFA_VAULT, TOFA_LOCK_AFTER and TOFA_PASSPHRASE. -->
+
 # CLI reference
 
 Every `tofa` command. The synopsis and the options of each page are taken from

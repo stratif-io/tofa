@@ -73,7 +73,9 @@ pub fn replace_block(content: &str, new_inner: &str) -> String {
 
 pub fn scaffold_page(cmd_name: &str, help_block: &str) -> String {
     format!(
-        "# tofa {cmd_name}\n\n\
+        "<!-- title: tofa {cmd_name}: fill in -->\n\
+         <!-- description: Fill in. -->\n\n\
+         # tofa {cmd_name}\n\n\
          _Brief intent — fill in._\n\n\
          <!-- BEGIN auto:help -->\n{help_block}\n<!-- END auto:help -->\n\n\
          ## Examples\n\n_TBD — fill in._\n\n\
@@ -202,7 +204,9 @@ mod tests {
     #[test]
     fn scaffold_page_includes_all_required_sections() {
         let out = scaffold_page("add", "BLOCK");
-        assert!(out.starts_with("# tofa add\n"));
+        assert!(out.starts_with(
+            "<!-- title: tofa add: fill in -->\n<!-- description: Fill in. -->\n\n# tofa add\n"
+        ));
         assert!(out.contains("<!-- BEGIN auto:help -->\nBLOCK\n<!-- END auto:help -->"));
         assert!(out.contains("## Examples"));
         assert!(out.contains("## Notes"));

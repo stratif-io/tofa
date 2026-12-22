@@ -1,3 +1,6 @@
+<!-- title: Move a 2FA account to another authenticator -->
+<!-- description: Take one account, or all of them, out of TOFA: as an otpauth:// link, as a list of links, or as QR codes that any authenticator reads. -->
+
 # Moving an account to another authenticator
 
 Sometimes you need to move one account out of TOFA without exporting

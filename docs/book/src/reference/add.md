@@ -1,3 +1,6 @@
+<!-- title: tofa add: add a 2FA account from a key, a link or a QR code -->
+<!-- description: Add TOTP accounts from the terminal: a base32 secret, otpauth:// and otpauth-migration:// links, or a picture of one or several QR codes. -->
+
 # tofa add
 
 Add accounts to the vault: from a base32 `--secret`, from `otpauth://` URIs, or

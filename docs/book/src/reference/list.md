@@ -1,3 +1,6 @@
+<!-- title: tofa list: your 2FA accounts and their current codes -->
+<!-- description: List the accounts of your vault in the terminal. With --codes, each one comes with its current TOTP code and the seconds it has left. -->
+
 # tofa list
 
 List every account, in the order they were added. `--codes` adds the current

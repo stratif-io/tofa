@@ -1,3 +1,6 @@
+<!-- title: tofa scan: read the 2FA QR codes on your screen -->
+<!-- description: Add every TOTP QR code that is visible on your displays, Google Authenticator transfers included. On macOS, Wayland and X11. -->
+
 # tofa scan
 
 Capture every connected display and import every QR code visible —

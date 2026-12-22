@@ -1,3 +1,4 @@
+pub mod pages;
 pub mod render;
 
 use anyhow::{Context, Result};

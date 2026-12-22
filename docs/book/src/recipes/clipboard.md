@@ -1,3 +1,6 @@
+<!-- title: Copy a 2FA code to the clipboard from the terminal -->
+<!-- description: Copy a TOTP code with tofa code --copy, or send it to pbcopy, xclip or wl-copy. On macOS, X11 and Wayland. -->
+
 # Copying codes to the clipboard
 
 `tofa code` prints nothing but the code to **stdout**, which makes it

@@ -1,3 +1,6 @@
+<!-- title: Import Aegis or andOTP accounts on a computer -->
+<!-- description: Export your 2FA accounts from Aegis or andOTP on Android, then import the file on macOS or Linux with one command. -->
+
 # Importing from Aegis or andOTP
 
 `tofa import` reads the JSON export format used by Aegis and andOTP — and
@@ -30,14 +33,13 @@ the export being plain text.
 Google Authenticator exports as a QR-encoded URL (`otpauth-migration://`).
 Three ways to bring it in:
 
-```bash
-tofa scan                                  # capture every screen, decode all QRs
-tofa import ~/Downloads/migration.png      # if you saved the QR to disk
-tofa add --qr ~/Downloads/migration.png    # the same
-```
+- `tofa scan`, when the QR code is on your screen. It looks at every screen, and
+  reads several QR codes in one pass.
+- `tofa cam`, when it is on your phone. Show it to the camera.
+- `tofa import ~/Downloads/migration.png`, when it is in a picture.
 
-`tofa scan` is the fastest path when the QR is on screen — it picks up
-multi-account migration QRs and printout grids in one pass.
+[What is inside such a QR code](https://tofa.stratif.io/guides/otpauth-migration),
+and [how to get it on each phone](https://tofa.stratif.io/guides/export-google-authenticator).
 
 ## Backup printouts (multi-QR images)
 

@@ -21,7 +21,7 @@ export default function CopyButton({ value, label = 'Copy', umamiEvent }: Props)
       onClick={copy}
       aria-label={`Copy: ${value}`}
       data-umami-event={umamiEvent}
-      className="font-mono text-[11px] px-2 py-1 rounded-tofa-sm border border-border text-text-muted hover:text-text hover:border-border-strong transition-colors"
+      className="font-mono text-[11px]/5 px-2 py-1 rounded-tofa-sm border border-border text-text-muted hover:text-text hover:border-border-strong transition-colors"
     >
       {copied ? '✓ copied' : label}
     </button>

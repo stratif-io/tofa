@@ -63,7 +63,7 @@ function FirstLaunchHelp() {
         ref={dialog}
         aria-labelledby="first-launch"
         onClick={(event) => event.target === dialog.current && close()} // Outside of what it holds.
-        className="w-[calc(100%-2rem)] max-w-md m-auto p-0 rounded-tofa-lg bg-surface border border-border shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+        className="w-[calc(100%-2rem)] max-w-md m-auto p-0 rounded-tofa-lg bg-surface border border-border shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
       >
         <div className="relative p-6">
           <button
@@ -89,7 +89,7 @@ function FirstLaunchHelp() {
           <ol className="space-y-4 text-sm text-text">
             {STEPS.map((step, index) => (
               <li key={index} className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand/15 text-brand font-semibold flex items-center justify-center text-xs">{index + 1}</span>
+                <span className="shrink-0 w-6 h-6 rounded-full bg-brand/15 text-brand font-semibold flex items-center justify-center text-xs">{index + 1}</span>
                 <span>{step}</span>
               </li>
             ))}

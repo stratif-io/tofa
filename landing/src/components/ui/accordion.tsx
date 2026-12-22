@@ -23,7 +23,7 @@ export const AccordionTrigger = forwardRef<
         'flex flex-1 items-center justify-between py-4 text-left font-medium text-text',
         'hover:text-brand transition-colors',
         '[&[data-state=open]>span:last-child]:rotate-180',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-tofa-sm',
+        'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand rounded-tofa-sm',
         className,
       )}
       {...props}

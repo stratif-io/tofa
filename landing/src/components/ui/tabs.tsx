@@ -29,7 +29,7 @@ export const TabsTrigger = forwardRef<
       'px-3 py-1.5 rounded-tofa-sm font-mono text-xs text-text-muted',
       'data-[state=active]:bg-brand data-[state=active]:text-on-brand',
       'hover:text-text transition-colors',
-      'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+      'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand',
       className,
     )}
     {...props}
@@ -43,7 +43,7 @@ export const TabsContent = forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
     ref={ref}
-    className={cn('mt-3 focus:outline-none', className)}
+    className={cn('mt-3 focus:outline-hidden', className)}
     {...props}
   />
 ));

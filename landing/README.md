@@ -33,5 +33,5 @@ under `landing/**`. See `.github/workflows/landing-deploy.yml`.
 - `public/demos/` — `.mp4` + `-poster.png` for each demo.
 - `Dockerfile` + `nginx.conf` — production image.
 - `.github/workflows/landing.yml` — the checks; `landing-deploy.yml` — build, push, deploy.
-- `scripts/replace-site.sh` — runs on the server, and keeps the old site when the new one does not answer.
+- `compose.yaml` — the container on the server.
 - `DEPLOY.md` — full deploy + revert guide.

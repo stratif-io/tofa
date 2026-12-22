@@ -1,4 +1,4 @@
-# docs/demo-tour.tape — extended feature tour for the README's <details> section.
+# docs/demo-tour.tape — a tour of the full-screen interface, for wherever a GIF is asked for.
 #
 # Renders a longer GIF showcasing: unlock, copy, hide-codes, fullscreen detail,
 # secret reveal, QR display, file-picker import, QR export, and the CLI's
@@ -27,8 +27,7 @@
 #       tofa add --name 'Stripe:stratif'    --secret NBQXG3DTMVZWS5CHN52GS5DI
 #       tofa add --name 'npm:stratif'       --secret ME2DSMRZGAYTKMRTGMZTKMBR
 
-Output docs/demo-tour.gif
-Output landing/public/demos/demo-tour-hero.mp4
+Output demo-video/out/demo-tour.gif
 
 Set Theme "Catppuccin Mocha"
 Set FontSize 13

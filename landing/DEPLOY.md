@@ -14,13 +14,15 @@ Merging a change to `landing/**` into `main` puts it online.
    types, unit tests, browser tests on the image itself, Lighthouse.
 2. Builds the image and pushes it to GHCR, as
    `ghcr.io/stratif-io/tofa-landing:<full sha of the commit>` and `:latest`.
-3. Pulls it on the server, then runs [`replace-site.sh`](./scripts/replace-site.sh)
-   there: the new image has to serve the page on its own before it replaces the
-   running one, so a broken image leaves the site as it was.
-4. Fetches `https://tofa.stratif.io/`, as a visitor does.
+3. Starts that image on GitHub's machine with [`compose.yaml`](./compose.yaml),
+   the file that the server runs: a broken image stops here, and the site stays
+   as it was.
+4. Replaces the container on the server. Visitors who arrive at that moment wait
+   a second or two: Caddy holds their request.
+5. Fetches `https://tofa.stratif.io/`, as a visitor does.
 
 Caddy (managed by `papa-data-infra`) already routes `tofa.stratif.io` to the
-container called `tofa-landing`.
+name `tofa-landing`, which `compose.yaml` gives to the container.
 
 The server's SSH key is written in the workflow (`SERVER_KEY`). Change it there
 if the server is ever reinstalled: `ssh-keyscan -t ed25519 <server>`.
@@ -44,10 +46,9 @@ to scope these secrets. Then sync from Bitwarden via `papa-data-infra`'s
 
 The built-in `GITHUB_TOKEN` handles GHCR auth in two places:
 - **Build/push** (workflow runner): `docker/login-action` uses it to push to GHCR.
-- **Pull on OVH host**: the deploy step pipes it over SSH and runs
-  `docker login ghcr.io --password-stdin` before `docker pull`, then `docker
-  logout` after. So the package can stay **private** — no manual visibility
-  change required.
+- **Pull on OVH host**: Docker runs on GitHub's machine and drives the server
+  over SSH (`DOCKER_HOST`), so the token never reaches the server's disk, and the
+  package can stay **private**.
 
 ## Umami analytics
 
@@ -90,16 +91,14 @@ make docker-stop
 
 Revert the commit in a pull request: merging it deploys the previous site.
 
-To go back at once, start the image of an earlier commit on the server. The
-package is **private**, so `docker login` needs a token with `read:packages`:
+To go back at once, run the "Put it online" job of an earlier deployment again
+(GitHub allows it for 30 days). From your computer, any commit will do:
 
 ```bash
-image=ghcr.io/stratif-io/tofa-landing:<full sha of the commit>
-server=ubuntu@ns3150446.ip-51-83-100.eu
-ssh -t "$server" docker login ghcr.io -u <your-gh-user>
-ssh "$server" docker pull "$image"
-ssh "$server" docker logout ghcr.io
-ssh "$server" bash -s -- "$image" < landing/scripts/replace-site.sh
+docker login ghcr.io -u <your-gh-user> # a token with read:packages: the package is private
+export VERSION=<full sha of the commit>
+export DOCKER_HOST=ssh://ubuntu@ns3150446.ip-51-83-100.eu
+docker compose -f landing/compose.yaml up --detach --wait
 ```
 
 ## Image internals

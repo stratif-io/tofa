@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.13.0](https://github.com/stratif-io/tofa/compare/v0.12.2...v0.13.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a vault is changed through `Vault::update` or `OpenVault`, and the importers return an `Import`, which also holds what was left out.
+
+### Features
+
+* **app:** add several accounts from one paste ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** ask before deleting an account ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** choose in the settings whether to look for updates ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** copy a code with a ⌘-click ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** lock after a time without use, which the settings choose ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** use every account and button with the keyboard ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** export to the standard output with `--output -` ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** lock the TUI when it is left alone ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** search the accounts of the TUI with a slash ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** name the accounts that an import leaves out, with the reason ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** read QR codes in GIF, BMP, WebP and TIFF pictures ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** use 64 MiB of memory for the key of new vaults, and of those whose passphrase changes ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+
+
+### Bug Fixes
+
+* **app:** hide the QR codes and the secrets when the vault locks ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** keep every account when tofa is open twice ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** make the light theme readable ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** open the vault of the folder that was browsed to ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** show names from QR codes as text ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **app:** show the right codes as soon as the Mac wakes up ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** copy the account that was clicked in a list that has scrolled ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** fail when all the accounts do not fit in one QR code ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** keep every account when tofa is open twice ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** leave the copied code in the clipboard on Linux ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** name the accounts that an import leaves out ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** print nothing but the code with `tofa code --raw` ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** scan a screen that also shows other QR codes ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** stop crashing on a long path with accents, or on an account that gives no code ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** tell a damaged vault from a wrong passphrase ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **cli:** use the camera that `tofa cam --camera` names ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** import every account of several URIs, and of a KeePassXC file with long notes ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** keep a vault that is behind a link where it is ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** keep every change when a vault is open twice ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** keep other websites out of the page that reads the camera ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** keep the accents of the names that are exported ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** let nobody but their owner read vaults and exports ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** refuse an empty passphrase for a new vault ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** refuse periods and numbers of digits that made tofa crash ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** refuse secrets that are not Base32, and accounts whose codes would be wrong ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** save vaults on WebDAV drives ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+* **core:** tell a damaged or missing vault from a wrong passphrase ([138d5a1](https://github.com/stratif-io/tofa/commit/138d5a190301d0e5da69ca8acb4dd6be34d12515))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * tofa-core bumped from 0.11.5 to 0.12.0
+
 ## [0.12.2](https://github.com/stratif-io/tofa/compare/v0.12.1...v0.12.2) (2026-05-15)
 
 

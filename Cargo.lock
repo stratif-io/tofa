@@ -4768,7 +4768,7 @@ dependencies = [
 
 [[package]]
 name = "tofa"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "arboard",
  "assert_cmd",
@@ -4791,7 +4791,7 @@ dependencies = [
 
 [[package]]
 name = "tofa-app"
-version = "0.12.5"
+version = "0.13.0"
 dependencies = [
  "base64 0.22.1",
  "objc2",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "tofa-core"
-version = "0.11.8"
+version = "0.12.0"
 dependencies = [
  "aes-gcm",
  "argon2",

@@ -1,23 +1,23 @@
 # tofa add
 
-Add a new account to the vault. Accepts a base32 `--secret`, an `otpauth://`
-URI, or a path to a QR image.
+Add accounts to the vault: from a base32 `--secret`, from `otpauth://` URIs, or
+from a picture of QR codes.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa add [FLAGS]
+tofa add [OPTIONS] <--secret <BASE32>|--uri <URI>|--qr <PATH>>
 ```
 
-**Flags**
+**Options**
 
-| Flag | Description |
+| Option | Description |
 |---|---|
 | `--name <NAME>` | Account name (required when using --secret) |
 | `--secret <BASE32>` | Base32-encoded TOTP secret |
-| `--uri <URI>` | otpauth:// URI |
-| `--qr <PATH>` | Path to a QR code image |
+| `--uri <URI>` | One or several otpauth:// or otpauth-migration:// URIs |
+| `--qr <PATH>` | Path to a picture of one or several QR codes |
 
 <!-- END auto:help -->
 
@@ -27,70 +27,52 @@ From a base32 secret:
 
 ```console
 $ tofa add --name "GitHub:you" --secret JBSWY3DPEHPK3PXP
-Passphrase: ********
-✓ added GitHub:you
+Passphrase:
+Sir Wink's got it. 😉
+482 913  (21s)
 ```
 
-From an `otpauth://` URI (issuer and label parsed automatically):
+From an `otpauth://` URI, which holds the name:
 
 ```console
 $ tofa add --uri "otpauth://totp/GitHub:you?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
-Passphrase: ********
-✓ added GitHub:you
 ```
 
-From a QR image:
+From a picture of a QR code:
 
 ```console
 $ tofa add --qr ~/Downloads/github-qr.png
-Passphrase: ********
-✓ added GitHub:you (issuer=GitHub, label=you)
 ```
 
-A migration QR (Google Authenticator export, contains many accounts) imports
-all of them at once:
+A migration QR (Google Authenticator export) holds many accounts, and all of
+them are added. The ones that are in the vault already are skipped:
 
 ```console
 $ tofa add --qr ~/Downloads/migration.png
-Passphrase: ********
-Imported 3 account(s).
+Passphrase:
+Imported 3 account(s). Skipped 2 duplicate(s).
 ```
 
-If the migration QR includes accounts you've already imported, the
-duplicates are skipped silently and the count reflects only the new
-ones:
+An account that tofa cannot generate codes for is left out, and named:
 
 ```console
-$ tofa add --qr ~/Downloads/migration.png
-Passphrase: ********
-Imported 1 account(s) (2 duplicate(s) skipped).
-```
-
-Re-adding an account that's already in the vault errors out instead
-of creating a duplicate row:
-
-```console
-$ tofa add --uri "otpauth://totp/GitHub:you?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
-Passphrase: ********
-Error: "GitHub:you" is already in the vault.
+$ tofa add --uri "otpauth://hotp/Bank:you?secret=JBSWY3DPEHPK3PXP&counter=1"
+Error: Nothing could be imported: Bank:you (counter-based codes are not supported).
 ```
 
 ## Notes
 
-- Exactly one of `--secret`, `--uri`, or `--qr` is required.
-- `--secret` requires `--name`; `--uri` and `--qr` derive the name themselves
-  (override with `--name`).
-- An entry is a duplicate when its **name** *and* **secret** both match a
-  row already in the vault. Rotating the secret (same name, new secret)
-  or filing the same secret under a second name still goes through.
-  This is the same rule the TUI, desktop app, and `tofa import` use.
-- The vault is rewritten atomically: a temp file is written and then renamed,
-  so the old vault is never partially overwritten.
-- Exit code `0` on success, non-zero on parse errors, wrong passphrase, or
-  an attempt to re-add an exact duplicate.
+- Give exactly one of `--secret`, `--uri` and `--qr`. `--secret` needs a
+  `--name`; the others hold a name, which `--name` replaces.
+- An account is a duplicate when its **name** *and* its **secret** are in the
+  vault already. The same name with a new secret, or the same secret under
+  another name, is a new account. The TUI, the app and `tofa import` follow the
+  same rule.
+- Adding a single account that is in the vault already is an error:
+  `Error: "GitHub:you" is already in the vault.`
 
 ## See also
 
-- **[`tofa scan`](./scan.md)** — capture the screen instead of supplying a file.
-- **[`tofa cam`](./cam.md)** — webcam capture.
-- **[`tofa import`](./import.md)** — bulk import from a JSON export.
+- **[`tofa scan`](./scan.md)** — read the QR codes that are on screen.
+- **[`tofa cam`](./cam.md)** — show a QR code to the camera.
+- **[`tofa import`](./import.md)** — import the export of another authenticator.

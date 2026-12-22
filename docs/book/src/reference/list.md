@@ -1,58 +1,48 @@
 # tofa list
 
-List every account in the vault, sorted by id. Pass `--codes` to also print
-the current TOTP and time remaining.
+List every account, in the order they were added. `--codes` adds the current
+codes and the time they have left.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa list [FLAGS]
+tofa list [OPTIONS]
 ```
 
-**Flags**
+**Options**
 
-| Flag | Description |
+| Option | Description |
 |---|---|
-| `--codes <CODES>` | Also display current codes and time remaining |
+| `--codes` | Also display current codes and time remaining |
 
 <!-- END auto:help -->
 
 ## Examples
 
-Names only (fastest):
+The id of each account, which never changes, then its name:
 
 ```console
 $ tofa list
-Passphrase: ********
-GitHub:you
-Discord:you
-Slack:work
+Passphrase:
+GitHub:you@1778000000  GitHub:you
+Discord:you@1778000060  Discord:you
 ```
 
-With live codes and countdown:
+With their codes:
 
 ```console
 $ tofa list --codes
-Passphrase: ********
-┌─────────────────────────────────────┬──────────┬─────────┐
-│ name                                │ code     │ expires │
-├─────────────────────────────────────┼──────────┼─────────┤
-│ GitHub:you                          │ 482 913  │ 21s     │
-│ Discord:you                         │ 705 224  │ 21s     │
-│ Slack:work                          │ 169 380  │ 21s     │
-└─────────────────────────────────────┴──────────┴─────────┘
+Passphrase:
+┌────────────────────────┬─────────────┬─────────┬─────────┐
+│ id                     │ name        │ code    │ expires │
+├────────────────────────┼─────────────┼─────────┼─────────┤
+│ GitHub:you@1778000000  │ GitHub:you  │ 482 913 │ 21s     │
+│ Discord:you@1778000060 │ Discord:you │ 705 224 │ 21s     │
+└────────────────────────┴─────────────┴─────────┴─────────┘
 ```
-
-## Notes
-
-- Output is sorted alphabetically by id.
-- `--codes` is a switch (no value); the `<CODES>` placeholder in the
-  auto-generated table above is a clap quirk for boolean flags. Just write
-  `--codes`.
-- For a single account in a script, prefer [`tofa code`](./code.md).
 
 ## See also
 
-- **[`tofa code`](./code.md)** — single account.
-- **[`tofa add`](./add.md)** — add a new entry.
+- **[`tofa code`](./code.md)** — a single account, made for scripts.
+- **[`tofa add`](./add.md)** — add an account.

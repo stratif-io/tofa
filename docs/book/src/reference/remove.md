@@ -1,14 +1,19 @@
 # tofa remove
 
-Remove an account from the vault. Takes the id (or a prefix) as the first
-positional argument and prompts for confirmation.
+Remove an account from the vault, after a confirmation.
 
 <!-- BEGIN auto:help -->
 **Synopsis**
 
 ```
-tofa remove
+tofa remove <ID>
 ```
+
+**Options**
+
+| Option | Description |
+|---|---|
+| `<ID>` | Entry id or name (partial match) |
 
 <!-- END auto:help -->
 
@@ -18,16 +23,16 @@ By exact id:
 
 ```console
 $ tofa remove GitHub:you
-Passphrase: ********
+Passphrase:
 Remove "GitHub:you"? [y/N] y
 Removed "GitHub:you".
 ```
 
-By prefix (works when only one entry matches):
+By the beginning of its name, when no other account has it:
 
 ```console
 $ tofa remove GitHub
-Passphrase: ********
+Passphrase:
 Remove "GitHub:you"? [y/N] y
 Removed "GitHub:you".
 ```
@@ -36,7 +41,7 @@ Cancel at the prompt:
 
 ```console
 $ tofa remove GitHub:you
-Passphrase: ********
+Passphrase:
 Remove "GitHub:you"? [y/N] n
 Aborted.
 ```
@@ -44,9 +49,7 @@ Aborted.
 ## Notes
 
 - The prompt always defaults to **No** — pressing Enter alone keeps the entry.
-- Ambiguous prefixes (matching multiple entries) print the candidates and exit
-  non-zero without modifying anything.
-- The vault is rewritten atomically.
+- When several accounts match, `tofa` lists them and removes none.
 
 ## See also
 

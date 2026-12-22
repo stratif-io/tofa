@@ -1,8 +1,8 @@
 # Copying codes to the clipboard
 
-`tofa code` writes the 6-digit OTP to **stdout** and the countdown to stderr,
-which makes it pipe-friendly. There's also a built-in `--copy` flag that
-handles the platform clipboard for you.
+`tofa code` prints nothing but the code to **stdout**, which makes it
+pipe-friendly. There's also a built-in `--copy` flag that handles the platform
+clipboard for you.
 
 ## Built-in flag
 
@@ -10,13 +10,16 @@ handles the platform clipboard for you.
 tofa code GitHub:you --copy
 ```
 
-Works on macOS, Linux (X11 and Wayland), and Windows.
+Works on macOS and on Linux, with X11 or Wayland.
 
-## Manual piping
+On Linux the clipboard empties itself when the program that filled it ends, so
+`tofa` stays in the background, for 10 minutes at most or until something else is
+copied.
 
-If you'd rather use your own tool — e.g., to integrate with a password
-manager — combine `--raw` (no separator space) with the platform's
-clipboard binary:
+## Your own tool
+
+`--raw` prints the digits without the space in the middle, for the clipboard
+tool of your choice:
 
 ### macOS
 

@@ -7,15 +7,16 @@ all accounts to disk.
 **Synopsis**
 
 ```
-tofa qr [FLAGS]
+tofa qr [OPTIONS] [NAME]
 ```
 
-**Flags**
+**Options**
 
-| Flag | Description |
+| Option | Description |
 |---|---|
-| `--all <ALL>` | Export all accounts as a migration QR |
-| `--multi <MULTI>` | Emit one otpauth:// QR per entry instead of a single migration QR. Requires `--all` and `--output-dir`. Preserves period/algorithm/digits for every entry — use this when the migration format would refuse because the selection mixes 30s and non-30s entries |
+| `<NAME>` | Entry id or name (partial match) |
+| `--all` | Export all accounts as a migration QR |
+| `--multi` | Emit one otpauth:// QR per entry instead of a single migration QR. Requires `--all` and `--output-dir`. Preserves period/algorithm/digits for every entry — use this when the migration format would refuse because the selection mixes 30s and non-30s entries |
 | `--output <PATH>` | Save QR as PNG instead of displaying in terminal (single-QR modes) |
 | `--output-dir <DIR>` | Directory to write per-entry PNGs into when using `--multi` |
 
@@ -28,7 +29,7 @@ up to the screen):
 
 ```console
 $ tofa qr GitHub:you
-Passphrase: ********
+Passphrase:
 █▀▀▀▀▀█ ▀▀█▀▀ █▀▀▀▀▀█
 █ ███ █  ▀ ▀▀ █ ███ █
 █ ▀▀▀ █ ▀█▀▄  █ ▀▀▀ █
@@ -40,7 +41,7 @@ Save as a PNG instead of printing:
 
 ```console
 $ tofa qr GitHub:you --output github-you.png
-Passphrase: ********
+Passphrase:
 QR saved to github-you.png
 ```
 
@@ -49,7 +50,7 @@ scan it with the Authenticator app to import everything at once):
 
 ```console
 $ tofa qr --all --output migration.png
-Passphrase: ********
+Passphrase:
 QR saved to migration.png
 ```
 
@@ -59,18 +60,17 @@ entry instead — period, digits, and algorithm are preserved per file:
 
 ```console
 $ tofa qr --all --multi --output-dir ~/tofa-qrs
-Passphrase: ********
+Passphrase:
 Wrote 12 QR PNG(s) to /Users/you/tofa-qrs
 ```
 
-Filenames are zero-padded and sanitized (`01-GitHub_you.png`,
-`02-Discord_you.png`, …) so a directory listing matches the
-in-vault order.
+The files are numbered in the order of the vault: `01-GitHub_you.png`,
+`02-Discord_you.png`, …
 
 ## Notes
 
-- `--all` is a switch; the `<ALL>` placeholder above is a clap quirk for bool
-  flags.
+- A QR code **is** the secret, in a form that any camera can read: treat the
+  files like passwords. Only your user can read them.
 - Terminal QRs use Unicode block characters and need a font with full block
   support (most modern fonts do).
 - The migration format is the same one Google Authenticator uses — any reader

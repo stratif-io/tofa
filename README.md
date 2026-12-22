@@ -79,12 +79,13 @@ brew install --cask tofa
   <p><em>Same vault as the CLI — menu-bar UI alongside the terminal.</em></p>
 </div>
 
-> **First launch:** TOFA isn't notarized yet, so macOS quarantines it.
+> **First launch:** TOFA isn't notarized yet, so macOS refuses to open it.
 > After install, run once:
 > ```bash
-> xattr -dr com.apple.quarantine /Applications/tofa.app
+> xattr -dr com.apple.quarantine /Applications/Tofa.app
 > ```
-> Or right-click the app in Finder and choose **Open**, then confirm.
+> Or open it, dismiss the warning, then click **Open Anyway** in **System
+> Settings → Privacy & Security**.
 > See [why](https://docs.tofa.stratif.io/security.html#unsigned-build).
 
 ## 🔑 Why TOFA
@@ -102,17 +103,17 @@ brew install --cask tofa
 **Get codes in**
 
 - **Click any TUI row to copy.** No memorizing names, no typing. The TUI also shows live countdown bars per code.
-- **Import otpauth URIs.** Paste a single `otpauth://totp/…` URI or a newline-separated list to bulk-import — `tofa add --uri` or the app's "Paste URI".
-- **Import QR images.** Drop a PNG/JPG into the app, or `tofa add --qr screenshot.png` from the CLI.
-- **Scan your screens.** `tofa scan` captures every connected display and imports every QR code it finds — handy for multi-account migration QRs and printout grids (CLI only, experimental).
+- **Import otpauth URIs.** Paste one `otpauth://totp/…` URI, or a list with one per line, in the app or in the TUI. Or run `tofa add --uri`.
+- **Import QR images.** Open a PNG/JPG in the app, drop it on the TUI, or run `tofa add --qr screenshot.png`.
+- **Scan your screens.** `tofa scan` captures every connected display and imports every QR code it finds — handy for multi-account migration QRs and printout grids (CLI only).
 - **Import from 9 authenticators.** Aegis, andOTP, 2FAS, Bitwarden, Raivo, Ente, KeePassXC, FreeOTP, and Google Authenticator's migration QR — all parsed directly from their export formats.
 
 **Use TOFA day-to-day**
 
-- **Export to QR.** Re-encode any account or your whole vault as scannable QR codes — a single migration QR, one PNG per account (`tofa qr --all --multi`), or the app's **Save All** zip with a printable `print.html` one-pager.
-- **Encrypted vault.** AES-256-GCM with an Argon2id-derived key. Auto-locks after 10 min idle, or on demand.
-- **Scriptable.** `tofa code github --copy` puts the code on your clipboard on every platform. `TOFA_PASSPHRASE` env var unlocks the vault for CI/automation.
-- **Auto-updating macOS app.** Checks for a new release on launch and every 24 h, then installs signed updates in place. No reinstall, no second trip through Gatekeeper.
+- **Export to QR.** Re-encode any account or your whole vault as scannable QR codes — a single migration QR, one PNG per account (`tofa qr --all --multi`), or the app's **Save all** zip with a printable `print.html` one-pager.
+- **Encrypted vault.** AES-256-GCM with an Argon2id-derived key. Locks itself after 10 minutes unused, or the delay you choose, or on demand.
+- **Scriptable.** `tofa code github --copy` puts the code on your clipboard, on macOS and on Linux. `TOFA_PASSPHRASE` env var unlocks the vault for CI/automation.
+- **macOS app that updates in place.** Looks for a new release on launch and every 24 h, and installs it, signed, when you say so. No reinstall, no second trip through Gatekeeper.
 - **Open source, MIT.** No account, no telemetry, no cloud. Audit the crypto in `tofa-core`.
 
 ## 📥 Migrate from your phone
@@ -152,21 +153,21 @@ new ones from your computer.
 | Encrypted local vault           |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✓    |
 | Native CLI                      |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✗    |
 | Native TUI                      |  ✓   |   ✗   |     ✗       |       ✗        |    ✗      |  ✗    |
-| Desktop app (no phone needed)   |  ✓   |   ✓   |     ✗       |       ✓        |    ✓      |  ✗    |
+| Desktop app (no phone needed)   |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✗    |
 | No telemetry                    |  ✓   |   ✗   |     ✗       |       ✗        |    ✗      |  ✓    |
-| Import otpauth URI / QR         |  ✓   |   ✗   |     ✓       |       ✗        |    ✗      |  ✓    |
-| Export your secrets             |  ✓   |   ✗   |     ✓       |       ✗        |    ✗      |  ✓    |
+| Import otpauth URI / QR         |  ✓   |   ✗   |     ✓       |       ✗        |    ✓      |  ✓    |
+| Export your secrets             |  ✓   |   ✗   |     ✓       |       ✗        |    ✓      |  ✓    |
 
 > Comparison reflects published behavior as of 2026. Corrections welcome —
 > open a [PR](https://github.com/stratif-io/tofa/pulls).
 
 ## 🔒 Your vault, your responsibility
 
-TOFA stores everything in a single file (default
-`~/.local/share/tofa/vault.json`, configurable), encrypted with
-**AES-256-GCM** under a key derived from your passphrase via **Argon2id**.
-The passphrase never touches disk; it lives in memory with a 10-minute TTL
-and is zeroed on lock.
+TOFA stores everything in a single file, encrypted with **AES-256-GCM** under a
+key derived from your passphrase via **Argon2id**. By default it is
+`~/Library/Application Support/tofa/vault.enc` on macOS and
+`~/.config/tofa/vault.enc` on Linux. The passphrase never touches disk: it stays
+in memory while the vault is open, and is erased when it locks.
 
 **No cloud means no recovery.** If you lose the file, no one can restore it.
 If you forget the passphrase, no one can decrypt it. There is no "forgot
@@ -177,7 +178,7 @@ password" link, and that's the point.
 - Drop the file in **iCloud Drive**, **Dropbox**, or any folder your OS syncs
 - Run `tofa export` and stash the JSON in a password manager
 - Use `tofa qr <name>` to print a paper backup of any single account
-- Click **Save All** in the macOS app for a zip with one QR PNG per account plus a printable `print.html` one-pager
+- Click **Save all** in the macOS app for a zip with one QR PNG per account plus a printable `print.html` one-pager
 
 See the [security model](https://docs.tofa.stratif.io/security.html) for
 the full threat model and crypto choices.

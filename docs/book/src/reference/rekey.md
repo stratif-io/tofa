@@ -16,22 +16,22 @@ tofa rekey
 
 ```console
 $ tofa rekey
-Current passphrase: ********
-New passphrase: ************
-Confirm new passphrase: ************
-✓ vault re-encrypted
+Current passphrase:
+New passphrase:
+Confirm new passphrase:
+Passphrase updated.
 ```
 
 ## Notes
 
-- The vault is rewritten atomically: temp file then rename. If anything goes
-  wrong mid-write, the old vault is intact.
-- A fresh nonce and a fresh KDF salt are generated, so the new ciphertext
-  is unrelated to the old one even if accounts are unchanged.
-- There is no "set a new passphrase without knowing the old one" — that would
-  defeat the encryption.
+- The vault is replaced in one step: if anything goes wrong, the old one is
+  intact.
+- This also moves a vault made by tofa 0.12 or older to a
+  [stronger key derivation](../security.md#cryptography). Those versions cannot
+  open it afterwards.
+- A window that has the vault open asks for the new passphrase.
 
 ## See also
 
-- **[Vault & passphrase](../getting-started/vault.md)** — broader explanation.
-- **[Security model](../security.md)** — Argon2id and AES-256-GCM details.
+- **[Vault & passphrase](../getting-started/vault.md)** — where it lives, when it locks.
+- **[Security model](../security.md)** — how it is encrypted.

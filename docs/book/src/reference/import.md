@@ -10,8 +10,14 @@ of the above.
 **Synopsis**
 
 ```
-tofa import
+tofa import <FILE>
 ```
+
+**Options**
+
+| Option | Description |
+|---|---|
+| `<FILE>` | An export of another authenticator, a list of otpauth:// URIs, a picture of QR codes, or a zip archive of any of these |
 
 <!-- END auto:help -->
 
@@ -37,7 +43,7 @@ Aegis or andOTP JSON export:
 
 ```console
 $ tofa import ~/Downloads/aegis-export.json
-Passphrase: ********
+Passphrase:
 Imported 12 account(s).
 ```
 
@@ -45,7 +51,7 @@ A printout (or screenshot) showing many QRs at once:
 
 ```console
 $ tofa import ~/Downloads/backup-printout.png
-Passphrase: ********
+Passphrase:
 Imported 11 account(s).
 ```
 
@@ -53,16 +59,16 @@ A Google Authenticator export QR:
 
 ```console
 $ tofa import ~/Downloads/migration.png
-Passphrase: ********
+Passphrase:
 Imported 8 account(s).
 ```
 
-A zip from `tofa-app`'s **Save All** button — round-trips your backup
+A zip from the app's **Save all** button — round-trips your backup
 without manually unzipping:
 
 ```console
 $ tofa import ~/Downloads/tofa-qrs.zip
-Passphrase: ********
+Passphrase:
 Imported 12 account(s).
 ```
 
@@ -71,19 +77,21 @@ the output of `tofa export --format uris`):
 
 ```console
 $ tofa import ~/Downloads/tofa-export-2026-05-07.txt
-Passphrase: ********
+Passphrase:
 Imported 5 account(s).
 ```
 
 ## Notes
 
-- Skips entries that already exist in the vault (matched on name +
-  secret). Re-importing the same file is safe and reports the skip
-  count.
-- Zip extraction is in-memory: bytes are never written to disk during
-  import, so slip-path attacks aren't a concern.
-- The source file is **plain text** — delete it after import
-  (`shred -u` on Linux, `rm -P` on macOS).
+- Accounts that are in the vault already (same name and same secret) are
+  skipped, so importing the same file again is safe.
+- Accounts that tofa cannot generate codes for are left out, and named:
+
+  ```console
+  Imported 11 account(s). Left out 1: Bank:you (counter-based codes are not supported).
+  ```
+- An archive is read in memory: nothing it holds is written to disk.
+- The source file is **plain text**: delete it after the import.
 
 ## See also
 

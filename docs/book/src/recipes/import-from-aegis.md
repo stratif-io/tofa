@@ -16,12 +16,9 @@ migration QRs, and zip archives mixing any of the above. See the
 tofa import ~/Downloads/aegis-export.json
 ```
 
-The file is plain text — delete it after a successful import:
-
-```bash
-shred -u ~/Downloads/aegis-export.json   # Linux
-rm -P ~/Downloads/aegis-export.json      # macOS
-```
+The file is plain text: delete it after a successful import, and empty the
+trash. Deleting does not erase the blocks of an SSD, so only ever put such a file
+on an encrypted disk (FileVault, LUKS).
 
 ## andOTP
 
@@ -36,7 +33,7 @@ Three ways to bring it in:
 ```bash
 tofa scan                                  # capture every screen, decode all QRs
 tofa import ~/Downloads/migration.png      # if you saved the QR to disk
-tofa add --qr ~/Downloads/migration.png    # equivalent, single-account flow
+tofa add --qr ~/Downloads/migration.png    # the same
 ```
 
 `tofa scan` is the fastest path when the QR is on screen — it picks up
@@ -47,7 +44,7 @@ multi-account migration QRs and printout grids in one pass.
 If you exported your vault from another tool as a printable page of
 QRs, pass the PNG / JPG straight to `tofa import` — the dispatcher
 finds and imports every QR on the page in one shot. This is also how
-the desktop app's **Save All** zip round-trips back into a vault.
+the desktop app's **Save all** zip round-trips back into a vault.
 
 ```bash
 tofa import ~/Downloads/backup-printout.png

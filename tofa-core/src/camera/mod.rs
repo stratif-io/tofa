@@ -6,7 +6,7 @@
 //! it only answers at an address nobody can guess.
 
 use crate::import::{parse_qr_contents, Import};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{channel, Sender};
@@ -36,7 +36,7 @@ impl CameraServer {
     /// `camera` is the rank of the camera to use, when there are several.
     pub fn bind(camera: u32) -> io::Result<Self> {
         let mut token = [0u8; 16];
-        OsRng.fill_bytes(&mut token);
+        SysRng.try_fill_bytes(&mut token)?;
         Ok(Self {
             listener: TcpListener::bind("127.0.0.1:0")?,
             folder: format!("/{:032x}/", u128::from_be_bytes(token)),

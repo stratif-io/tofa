@@ -34,3 +34,27 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Erasing<A> {
         self.0.dealloc(block, layout);
     }
 }
+
+/// Three times what argon2, the greediest, takes on the stack.
+const STACK: usize = 32 * 1024;
+
+/// Do some `work`, then erase the part of the stack that it used.
+///
+/// A key leaves copies there on its way from one function to the next. They stay until
+/// other calls write over them, which may never happen on a thread that waits.
+pub(crate) fn leaving_no_trace<T>(work: impl FnOnce() -> T) -> T {
+    let result = apart(work);
+    erase_stack();
+    result
+}
+
+/// Never inlined: its stack then starts where the one of `erase_stack` does.
+#[inline(never)]
+fn apart<T>(work: impl FnOnce() -> T) -> T {
+    work()
+}
+
+#[inline(never)]
+fn erase_stack() {
+    [0_u64; STACK / 8].zeroize();
+}

@@ -1,3 +1,4 @@
+use crate::memory::leaving_no_trace;
 use crate::store::VaultEntry;
 use std::ops::RangeInclusive;
 use thiserror::Error;
@@ -58,15 +59,17 @@ pub fn generate_code_at(entry: &VaultEntry, timestamp: u64) -> Result<String, To
         return Err(TotpError::UnsupportedPeriod(entry.period));
     }
     let algo = parse_algorithm(&entry.algorithm)?;
-    let key = crate::secret::decode(&entry.secret).ok_or(TotpError::InvalidSecret)?;
-    // build_noncompliant skips the ≥128-bit check so short GA export secrets work
-    let totp = Builder::new()
-        .with_algorithm(algo)
-        .with_digits(entry.digits)
-        .with_step_duration(entry.period.into())
-        .with_secret(key.as_slice())
-        .build_noncompliant();
-    Ok(totp.generate(timestamp).to_string())
+    leaving_no_trace(|| {
+        let key = crate::secret::decode(&entry.secret).ok_or(TotpError::InvalidSecret)?;
+        // build_noncompliant skips the ≥128-bit check so short GA export secrets work
+        let totp = Builder::new()
+            .with_algorithm(algo)
+            .with_digits(entry.digits)
+            .with_step_duration(entry.period.into())
+            .with_secret(key.as_slice())
+            .build_noncompliant();
+        Ok(totp.generate(timestamp).to_string())
+    })
 }
 
 /// Generate a TOTP code for the given entry using the current system time.

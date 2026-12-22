@@ -1,5 +1,6 @@
 //! Argon2id turns the passphrase into a key, AES-256-GCM seals the vault with it.
 
+use crate::memory::leaving_no_trace;
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm,
@@ -140,10 +141,12 @@ pub fn encrypt(format: Format, passphrase: &str, plaintext: &[u8]) -> Result<Vec
     out.extend_from_slice(&salt);
     out.extend_from_slice(&nonce);
 
-    let key = derive_key(passphrase, &salt, cost)?;
-    let sealed = Aes256Gcm::new((&*key).into())
-        .encrypt((&nonce).into(), plaintext)
-        .map_err(|_| CryptoError::Encrypt)?;
+    let sealed = leaving_no_trace(|| {
+        let key = derive_key(passphrase, &salt, cost)?;
+        Aes256Gcm::new((&*key).into())
+            .encrypt((&nonce).into(), plaintext)
+            .map_err(|_| CryptoError::Encrypt)
+    })?;
     out.extend_from_slice(&sealed);
     Ok(out)
 }
@@ -165,9 +168,48 @@ pub fn decrypt(passphrase: &str, blob: &[u8]) -> Result<(Zeroizing<Vec<u8>>, For
     let (nonce, sealed) = rest.split_at(NONCE_LEN);
     let nonce = nonce.try_into().expect("twelve bytes");
 
-    let key = derive_key(passphrase, salt, cost)?;
-    let plaintext = Aes256Gcm::new((&*key).into())
-        .decrypt(nonce, sealed)
-        .map_err(|_| CryptoError::Decrypt)?;
+    let plaintext = leaving_no_trace(|| {
+        let key = derive_key(passphrase, salt, cost)?;
+        Aes256Gcm::new((&*key).into())
+            .decrypt(nonce, sealed)
+            .map_err(|_| CryptoError::Decrypt)
+    })?;
     Ok((Zeroizing::new(plaintext), format))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the calls that have just returned left on the stack.
+    #[inline(never)]
+    fn left_on_the_stack() -> Vec<u8> {
+        let area = [std::mem::MaybeUninit::<u8>::uninit(); 32 * 1024];
+        // SAFETY: whatever the bytes are, they are only read, and one by one.
+        let read = |byte: &std::mem::MaybeUninit<u8>| unsafe { byte.as_ptr().read_volatile() };
+        area.iter().map(read).collect()
+    }
+
+    fn key_of(passphrase: &str, blob: &[u8]) -> Zeroizing<[u8; 32]> {
+        let salt = &blob[MAGIC.len() + 1 + COST_LEN..][..SALT_LEN];
+        derive_key(passphrase, salt, Cost::VERSIONED).unwrap()
+    }
+
+    #[test]
+    fn sealing_leaves_no_key_on_the_stack() {
+        let blob = encrypt(Format::Versioned, "pass", b"data").unwrap();
+        let left = left_on_the_stack();
+        let key = key_of("pass", &blob);
+        assert!(!left.windows(32).any(|bytes| bytes == *key));
+    }
+
+    #[test]
+    fn opening_leaves_no_key_on_the_stack() {
+        let seal = || encrypt(Format::Versioned, "pass", b"data").unwrap();
+        let blob = std::thread::spawn(seal).join().unwrap();
+        decrypt("pass", &blob).unwrap();
+        let left = left_on_the_stack();
+        let key = key_of("pass", &blob);
+        assert!(!left.windows(32).any(|bytes| bytes == *key));
+    }
 }

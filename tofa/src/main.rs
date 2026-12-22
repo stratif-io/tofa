@@ -1,5 +1,9 @@
 use clap::Parser;
 use std::time::Duration;
+use tofa_core::memory::Erasing;
+
+#[global_allocator]
+static ALLOCATOR: Erasing = Erasing(std::alloc::System);
 
 fn main() {
     #[cfg(target_os = "linux")]

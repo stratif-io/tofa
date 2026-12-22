@@ -36,6 +36,8 @@ jobs:
           docker run --detach --publish 4321:80 site
           curl -fsSI --retry 10 --retry-delay 1 --retry-all-errors http://localhost:4321/ \
             | grep "frame-ancestors 'none'"
+          curl -fsS --compressed --header 'Via: 1.1 Caddy' --dump-header - --output /dev/null \
+            http://localhost:4321/ | grep 'Content-Encoding: gzip'
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e # On that image.
       - run: npm run lhci

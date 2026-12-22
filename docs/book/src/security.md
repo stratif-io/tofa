@@ -51,6 +51,9 @@ click, unless you [chose another delay](./getting-started/vault.md#locking), or
 when you lock it yourself. The other commands erase them before they end. The
 copies made on the way are erased as soon as they have served.
 
+One copy escapes the TUI: the library that reads the keyboard can keep the last
+text that you pasted until you quit. Typing the passphrase avoids it.
+
 The window of the app is a web page, whose memory nobody can erase on demand. So,
 besides the passphrase that you type in it, it only receives the names and the
 codes, and a secret when you ask to see it or its QR code.

@@ -23,7 +23,7 @@ rand = "0.8"
 thiserror = "1"
 base64 = "0.22"
 data-encoding = "2"
-qrcode = { version = "0.14.1", features = ["image"] }
+qrcode = { version = "0.15.0", features = ["image"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 dirs = "7"
 tempfile = "3"

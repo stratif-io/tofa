@@ -1,5 +1,5 @@
 {
-  "tofa": "0.13.2",
-  "tofa-core": "0.12.2",
-  "tofa-app/src-tauri": "0.13.2"
+  "tofa": "0.13.3",
+  "tofa-core": "0.12.3",
+  "tofa-app/src-tauri": "0.13.3"
 }

@@ -1,6 +1,6 @@
 [package]
 name = "tofa"
-version = "0.13.2"
+version = "0.13.3"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -19,7 +19,7 @@ name = "tofa"
 path = "src/main.rs"
 
 [dependencies]
-tofa-core = { path = "../tofa-core", version = "0.12.2" }
+tofa-core = { path = "../tofa-core", version = "0.12.3" }
 unicode-width = "0.2"
 ratatui = "0.30"
 crossterm = "0.29"

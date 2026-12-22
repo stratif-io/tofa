@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.3](https://github.com/stratif-io/tofa/compare/tofa-core-v0.12.2...tofa-core-v0.12.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **core:** erase the keys left on the stack ([#180](https://github.com/stratif-io/tofa/issues/180)) ([4bd1a0e](https://github.com/stratif-io/tofa/commit/4bd1a0e725935fbd3b012b4d62439d7117e74712))
+
 ## [0.12.2](https://github.com/stratif-io/tofa/compare/tofa-core-v0.12.1...tofa-core-v0.12.2) (2026-12-22)
 
 

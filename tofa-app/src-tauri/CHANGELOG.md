@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.13.3](https://github.com/stratif-io/tofa/compare/tofa-macos-v0.13.2...tofa-macos-v0.13.3) (2026-12-22)
+
 ## [0.13.2](https://github.com/stratif-io/tofa/compare/tofa-macos-v0.13.1...tofa-macos-v0.13.2) (2026-12-22)
 
 

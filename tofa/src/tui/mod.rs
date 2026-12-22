@@ -31,7 +31,9 @@ pub fn run(vault_path: PathBuf, lock_after: Option<Duration>) -> io::Result<()> 
     // and leaves a shell that echoes nothing.
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
-        give_terminal_back();
+        if !tofa_core::qr::recovers_from(panic) {
+            give_terminal_back();
+        }
         report(panic);
     }));
 

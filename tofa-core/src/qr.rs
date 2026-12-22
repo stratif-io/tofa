@@ -520,31 +520,21 @@ pub fn scan_dynamic_image_with_progress<F: FnMut(ScanProgress)>(
     raw: image::DynamicImage,
     mut on_progress: F,
 ) -> Result<Vec<String>, QrError> {
-    // rqrr's grid detector behaves differently at different resolutions. Dense
-    // QRs (long URIs) need enough pixels per module; sparse QRs at very high
-    // res can carry noise that confuses detection. Cover both ends with a
-    // small ladder, stopping early when nothing new is found.
+    // The first size is enough for nearly every code of a screenshot. The others are for
+    // photos: on pages that are turned, blurred and grainy, they find half as many more. rqrr
+    // behaves differently at different sizes: dense codes (long URIs) need enough pixels per
+    // module, and very fine pictures carry noise that confuses it. Two sizes in a row without
+    // anything new end the search.
     //
     // Cap the highest pass at 3840px even when the source is wider (5K Retina
     // captures are ~5120). At 3840 each 180-CSS-px QR still has ~8 pixels per
     // module — plenty for rqrr — and we avoid the ~3-5× cost of running the
     // detector on a 14M-pixel native image.
     //
-    // Resize the *RGB* image and convert to luma after; Lanczos3 on RGB
-    // preserves more information than on already-greyscaled pixels (recall
-    // on the synthetic dense-grid drops 10/11 → 7/11 when we collapse to
-    // luma before resizing).
-    //
-    // Filter-diversity rung: when the source is wide enough that 1920 is a
-    // real resize (not native), insert an extra pass at 1920 using Triangle
-    // alongside the Lanczos one. Lanczos preserves sharper edges but
-    // introduces ringing; Triangle is softer with no ringing. A QR that
-    // lands just below rqrr's detection threshold under one filter often
-    // decodes under the other. Doing this only at 1920 (not at 1280/960)
-    // is deliberate — Triangle's bilinear blur smears dense QRs at small
-    // widths where each module is only 3-4 pixels (recall on the synthetic
-    // dense-grid drops 10/11 → 9/11 if we use Triangle at 960). 1920 is
-    // wide enough to keep modules sharp under either filter.
+    // When the source is wide enough that 1920 is a real resize (not native), try that size
+    // with Triangle alongside Lanczos. Lanczos preserves sharper edges but introduces ringing;
+    // Triangle is softer with no ringing, and too soft for the smaller sizes, where a module
+    // is only 3-4 pixels wide.
     use image::imageops::FilterType;
     let raw_w = raw.width();
     let mut candidates: Vec<(u32, FilterType)> = vec![
@@ -595,17 +585,56 @@ pub fn scan_dynamic_image_with_progress<F: FnMut(ScanProgress)>(
     }
 }
 
+/// Reads the codes of a picture, erases them and looks again: rqrr can take the marks of
+/// neighbouring codes for those of a single one, which hides them all.
 fn scan_into(
-    gray: image::ImageBuffer<image::Luma<u8>, Vec<u8>>,
+    mut gray: image::GrayImage,
     seen: &mut std::collections::HashSet<String>,
     uris: &mut Vec<String>,
 ) {
-    let mut prepared = rqrr::PreparedImage::prepare(gray);
-    for grid in prepared.detect_grids() {
-        if let Ok((_, content)) = grid.decode() {
+    let mut read = std::collections::HashSet::new();
+    let mut found_more = true;
+    while found_more {
+        found_more = false;
+        for (content, corners) in read_codes(&gray) {
+            erase(&mut gray, corners);
             if seen.insert(content.clone()) {
-                uris.push(content);
+                uris.push(content.clone());
             }
+            found_more |= read.insert(content);
+        }
+    }
+}
+
+/// Whether this panic is one that reading a picture recovers from: a program that reports
+/// its panics has nothing to say about it.
+pub fn recovers_from(panic: &std::panic::PanicHookInfo<'_>) -> bool {
+    panic
+        .location()
+        .is_some_and(|at| at.file().contains("rqrr"))
+}
+
+/// None when rqrr panics, as it does on some marks that make no code (WanzenBug/rqrr#54).
+fn read_codes(gray: &image::GrayImage) -> Vec<(String, [rqrr::Point; 4])> {
+    let read = std::panic::catch_unwind(|| {
+        rqrr::PreparedImage::prepare(gray.clone())
+            .detect_grids()
+            .iter()
+            .filter_map(|grid| Some((grid.decode().ok()?.1, grid.bounds)))
+            .collect()
+    });
+    read.unwrap_or_default()
+}
+
+/// Paints white the upright rectangle around these corners.
+fn erase(gray: &mut image::GrayImage, corners: [rqrr::Point; 4]) {
+    let span = |at: [i32; 4], end: u32| {
+        let inside = at.map(|v| v.clamp(0, end as i32) as u32);
+        inside.iter().copied().min().unwrap_or(0)..inside.iter().copied().max().unwrap_or(0)
+    };
+    for y in span(corners.map(|p| p.y), gray.height()) {
+        for x in span(corners.map(|p| p.x), gray.width()) {
+            gray.put_pixel(x, y, image::Luma([255]));
         }
     }
 }

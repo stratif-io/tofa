@@ -11,7 +11,7 @@ keywords = ["totp", "otp", "vault", "encryption", "2fa"]
 categories = ["authentication", "cryptography"]
 
 [dependencies]
-argon2 = "0.5"
+argon2 = "0.6"
 aes-gcm = "0.10"
 totp-rs = { version = "5", features = ["gen_secret"] }
 rqrr = "0.11"

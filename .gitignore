@@ -17,6 +17,7 @@ tofa-app/src-tauri/gen/
 !tofa-app/src-tauri/tauri.conf.json
 !tofa-app/src-tauri/capabilities/*.json
 !demo-video/*.json
+!demo-video/src/film/takes/*.json
 !tofa-core/tests/fixtures/aegis/*.json
 !tofa-core/tests/fixtures/andotp/*.json
 !tofa-core/tests/fixtures/twofas/*.2fas

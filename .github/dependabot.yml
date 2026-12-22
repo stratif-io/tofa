@@ -1,0 +1,31 @@
+version: 2
+
+# One pull request a week for each kind of dependency. The week of delay leaves time for a
+# compromised version to be found out; security updates do not wait for it.
+updates:
+  - package-ecosystem: github-actions
+    directories: ['/', '/.github/actions/*']
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ['*'] } }
+    commit-message: { prefix: ci }
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { rust: { patterns: ['*'], update-types: [minor, patch] } }
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: npm
+    directories: [/landing, /tofa-app]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: docker
+    directory: /landing
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: build, include: scope }

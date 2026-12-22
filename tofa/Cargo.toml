@@ -4,11 +4,12 @@ version = "0.13.3"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-description = "Eye-candy terminal OTP manager"
+description = "TOTP authenticator for the terminal: your 2FA codes offline, in one encrypted file. CLI and TUI."
 repository = "https://github.com/stratif-io/tofa"
-homepage = "https://github.com/stratif-io/tofa"
-keywords = ["otp", "totp", "tui", "security", "terminal"]
-categories = ["command-line-utilities"]
+homepage = "https://tofa.stratif.io"
+documentation = "https://docs.tofa.stratif.io"
+keywords = ["totp", "2fa", "authenticator", "otp", "tui"]
+categories = ["command-line-utilities", "authentication"]
 
 [lib]
 name = "tofa"

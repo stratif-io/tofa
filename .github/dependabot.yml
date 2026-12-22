@@ -22,6 +22,8 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
+    # `astro check` works with the library of TypeScript, which TypeScript 7 no longer holds.
+    ignore: [{ dependency-name: typescript, versions: ['>=7'] }]
     commit-message: { prefix: build, include: scope }
 
   # Without the delay: an image that is maintained is rebuilt every week, so it would always

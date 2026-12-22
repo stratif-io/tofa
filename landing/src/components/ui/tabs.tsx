@@ -1,11 +1,11 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react';
+import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 'react';
 import { cn } from '@/lib/cn';
 
 export const Tabs = TabsPrimitive.Root;
 
 export const TabsList = forwardRef<
-  ElementRef<typeof TabsPrimitive.List>,
+  ComponentRef<typeof TabsPrimitive.List>,
   ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
@@ -20,7 +20,7 @@ export const TabsList = forwardRef<
 TabsList.displayName = 'TabsList';
 
 export const TabsTrigger = forwardRef<
-  ElementRef<typeof TabsPrimitive.Trigger>,
+  ComponentRef<typeof TabsPrimitive.Trigger>,
   ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
@@ -29,7 +29,7 @@ export const TabsTrigger = forwardRef<
       'px-3 py-1.5 rounded-tofa-sm font-mono text-xs text-text-muted',
       'data-[state=active]:bg-brand data-[state=active]:text-on-brand',
       'hover:text-text transition-colors',
-      'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+      'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand',
       className,
     )}
     {...props}
@@ -38,12 +38,12 @@ export const TabsTrigger = forwardRef<
 TabsTrigger.displayName = 'TabsTrigger';
 
 export const TabsContent = forwardRef<
-  ElementRef<typeof TabsPrimitive.Content>,
+  ComponentRef<typeof TabsPrimitive.Content>,
   ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
     ref={ref}
-    className={cn('mt-3 focus:outline-none', className)}
+    className={cn('mt-3 focus:outline-hidden', className)}
     {...props}
   />
 ));

@@ -33,7 +33,7 @@ export default function DemoGallery({ demos }: Props) {
             aria-haspopup="dialog"
             onClick={() => open(i)}
             data-umami-event={`demo-${d.src.split('/').pop()?.replace(/\.mp4$/, '')}`}
-            className="group text-left rounded-tofa-lg bg-bg-sunken border border-border overflow-hidden hover:border-brand/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="group text-left rounded-tofa-lg bg-bg-sunken border border-border overflow-hidden hover:border-brand/40 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
           >
             <div className="relative aspect-[16/10] bg-bg-elevated overflow-hidden">
               <img
@@ -105,7 +105,7 @@ function TheaterDialog({ demo, onClose }: { demo: Demo; onClose: () => void }) {
       aria-modal="true"
       aria-labelledby={titleId}
       onClick={onBackdropClick}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-8 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-8 bg-black/80 backdrop-blur-xs"
     >
       <div
         ref={dialogRef}
@@ -116,7 +116,7 @@ function TheaterDialog({ demo, onClose }: { demo: Demo; onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Close demo"
-          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-bg/80 backdrop-blur text-text hover:text-brand border border-border flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-bg/80 backdrop-blur-sm text-text hover:text-brand border border-border flex items-center justify-center transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M18 6L6 18M6 6l12 12" />

@@ -14,15 +14,14 @@ Merging a change to `landing/**` into `main` puts it online.
    types, unit tests, browser tests on the image itself, Lighthouse.
 2. Builds the image and pushes it to GHCR, as
    `ghcr.io/stratif-io/tofa-landing:<full sha of the commit>` and `:latest`.
-3. Starts that image on GitHub's machine with [`compose.yaml`](./compose.yaml),
-   the file that the server runs: a broken image stops here, and the site stays
-   as it was.
-4. Replaces the container on the server. Visitors who arrive at that moment wait
-   a second or two: Caddy holds their request.
+3. Starts that image on GitHub's machine: a broken image stops here, and the site
+   stays as it was.
+4. Asks the server to put this version online. It starts next to the one that is
+   online, and replaces it only when it works: visitors notice nothing.
 5. Fetches `https://tofa.stratif.io/`, as a visitor does.
 
-Caddy (managed by `papa-data-infra`) already routes `tofa.stratif.io` to the
-name `tofa-landing`, which `compose.yaml` gives to the container.
+How the container runs on the server (Compose file, network, Caddy) is described
+in `papa-data-infra`: `server/apps/tofa.yaml`, and "Applications" in its README.
 
 The server's SSH key is written in the workflow (`SERVER_KEY`). Change it there
 if the server is ever reinstalled: `ssh-keyscan -t ed25519 <server>`.
@@ -35,20 +34,19 @@ following secrets live on the **OVH-PROD** environment (mirrors the
 
 | Secret | Purpose |
 |---|---|
-| `OVH_SSH_PRIVATE_KEY` | SSH key for `ubuntu@ns3150446.ip-51-83-100.eu` |
+| `DEPLOY_KEY` | SSH key that can put a version of this site online on `ns3150446.ip-51-83-100.eu`, and nothing else. `papa-data-infra`'s `scripts/deploy-key.sh` makes a new one. |
 | `TOFA_UMAMI_WEBSITE_ID` | Umami site id (UUID) for `tofa.stratif.io`; baked into the image at build time as `PUBLIC_UMAMI_WEBSITE_ID`. (Named `TOFA_…` to avoid colliding with the `UMAMI_WEBSITE_ID` secret already in use on other repos.) Leave unset to ship without analytics. |
 
 Create the `OVH-PROD` environment once at
 https://github.com/stratif-io/tofa/settings/environments — no required
 reviewers or deployment branch rules needed; the environment exists solely
-to scope these secrets. Then sync from Bitwarden via `papa-data-infra`'s
-`scripts/sync-secrets.sh`.
+to scope these secrets. `TOFA_UMAMI_WEBSITE_ID` is synced from Bitwarden by
+`papa-data-infra`'s `scripts/sync-secrets.sh`.
 
 The built-in `GITHUB_TOKEN` handles GHCR auth in two places:
 - **Build/push** (workflow runner): `docker/login-action` uses it to push to GHCR.
-- **Pull on OVH host**: Docker runs on GitHub's machine and drives the server
-  over SSH (`DOCKER_HOST`), so the token never reaches the server's disk, and the
-  package can stay **private**.
+- **Pull on OVH host**: the workflow sends it along with the version. The server
+  forgets it at the end of the deployment, and the package can stay **private**.
 
 ## Umami analytics
 
@@ -92,13 +90,13 @@ make docker-stop
 Revert the commit in a pull request: merging it deploys the previous site.
 
 To go back at once, run the "Put it online" job of an earlier deployment again
-(GitHub allows it for 30 days). From your computer, any commit will do:
+(GitHub allows it for 30 days). From your computer, any commit will do, if your
+own SSH key opens the server:
 
 ```bash
-docker login ghcr.io -u <your-gh-user> # a token with read:packages: the package is private
-export VERSION=<full sha of the commit>
-export DOCKER_HOST=ssh://ubuntu@ns3150446.ip-51-83-100.eu
-docker compose -f landing/compose.yaml up --detach --wait
+echo "GITHUB_TOKEN=$(gh auth token)" | # with the right to read packages
+  ssh ubuntu@ns3150446.ip-51-83-100.eu \
+  'SSH_ORIGINAL_COMMAND=<full sha of the commit> bash infra/apps/deploy.sh tofa'
 ```
 
 ## Image internals

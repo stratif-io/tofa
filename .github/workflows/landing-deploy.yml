@@ -59,11 +59,10 @@ jobs:
             PUBLIC_UMAMI_WEBSITE_ID=${{ secrets.TOFA_UMAMI_WEBSITE_ID }}
           cache-from: type=gha,scope=landing
           cache-to: type=gha,mode=max,scope=landing
-      - name: Start it here first, as on the server
-        working-directory: landing
+      - name: Start it here first
         run: |
-          docker network create stratifio-net
-          docker compose up --detach --wait
+          docker run --detach --publish 8080:80 "$IMAGE:$VERSION"
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8080/
 
   deploy:
     name: Put it online
@@ -74,33 +73,25 @@ jobs:
       name: OVH-PROD
       url: https://tofa.stratif.io
     permissions:
-      contents: read
       packages: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       # The first release that has this file may still be on its way.
       - name: Wait until the download button has something to give
         run: |
           curl -fsSLI --retry 60 --retry-delay 30 --retry-all-errors -o /dev/null \
             https://github.com/stratif-io/tofa/releases/latest/download/Tofa.dmg
       - name: Replace the site
-        working-directory: landing
         env:
-          DOCKER_HOST: ssh://ubuntu@ns3150446.ip-51-83-100.eu
-          SSH_KEY: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
           mkdir -p ~/.ssh
           echo "$SERVER_KEY" >> ~/.ssh/known_hosts
           eval "$(ssh-agent)" > /dev/null
-          ssh-add -q - <<< "$SSH_KEY"
-
-          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
-          docker compose pull --quiet
-          docker compose up --detach --wait
-          # Only the images of this site: the server runs others.
-          docker image prune -af --filter label=io.stratif.site=tofa
+          ssh-add -q - <<< "$DEPLOY_KEY"
+          # All this key can do is name the version to put online. The server does
+          # the rest: papa-data-infra, server/apps.
+          # shellcheck disable=SC2029 # $VERSION is read here, not on the server
+          ssh ubuntu@ns3150446.ip-51-83-100.eu "$VERSION" <<< "GITHUB_TOKEN=$REGISTRY_TOKEN"
       - name: See it as visitors do
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null https://tofa.stratif.io/

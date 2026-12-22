@@ -14,7 +14,7 @@ categories = ["authentication", "cryptography"]
 argon2 = "0.5"
 aes-gcm = "0.10"
 totp-rs = { version = "5", features = ["gen_secret"] }
-rqrr = "0.7"
+rqrr = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

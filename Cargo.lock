@@ -5334,7 +5334,7 @@ dependencies = [
 name = "tofa-app"
 version = "0.13.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -5358,7 +5358,7 @@ version = "0.12.1"
 dependencies = [
  "aes-gcm",
  "argon2",
- "base64 0.22.1",
+ "base64 0.23.1",
  "data-encoding",
  "dirs",
  "image",

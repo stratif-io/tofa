@@ -25,7 +25,7 @@ tofa-core = { path = "../../tofa-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = { version = "1", features = ["derive"] }
-base64 = "0.22"
+base64 = "0.23"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1", features = ["rt", "macros", "time"] }
 tauri-plugin-updater = "2"

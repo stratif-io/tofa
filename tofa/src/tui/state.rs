@@ -1,9 +1,14 @@
-use std::{path::PathBuf, time::Instant};
-use tofa_core::qr::OtpMeta;
+//! What is on screen, and what is being typed. None of it survives a lock.
+
+use ratatui::{layout::Rect, widgets::ListState};
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+use tofa_core::{Import, OtpSecret};
 use zeroize::Zeroizing;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Screen {
+    #[default]
     Unlock,
     List,
     Fullscreen,
@@ -12,58 +17,88 @@ pub enum Screen {
     DeleteConfirm,
     FilePicker,
     Export,
-    ExportQr,
-    ExportOtpauthList,
-    ExportUriList,
-    ScanningQr,
+    Qr,
+    UriList,
 }
 
-#[derive(Debug)]
-pub enum PendingVaultAction {
-    DeleteEntry(usize),
-    AddEntry,
+/// Work that takes long enough to be announced before it starts.
+pub enum Job {
+    Add,
+    Delete,
+    Import(Import),
+    ImportFiles(Vec<PathBuf>),
 }
 
-// `OtpMetaDisplay` was a TUI-local struct identical to
-// `tofa_core::qr::OtpMeta`. Use the core type directly to avoid the
-// near-duplicate.
+impl Job {
+    #[must_use]
+    pub fn announcement(&self) -> &'static str {
+        match self {
+            Self::Add | Self::Delete | Self::Import(_) => "Saving…",
+            Self::ImportFiles(_) => "Reading…",
+        }
+    }
+}
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Good,
+    Mixed,
+    Bad,
+}
+
+pub struct Toast {
+    pub text: String,
+    pub tone: Tone,
+    /// When it goes away by itself. The others wait for a key or a click.
+    pub until: Option<SystemTime>,
+}
+
+/// How long it takes to notice that all went well.
+const GLANCE: Duration = Duration::from_millis(1500);
+
+#[derive(Default)]
 pub struct AppState {
     pub screen: Screen,
-    pub passphrase_input: Zeroizing<String>,
-    pub selected_index: usize,
-    pub status_message: Option<String>,
-    pub status_message_at: Option<Instant>,
-    pub add_name: String,
-    pub add_secret_input: String,
-    pub add_parsed_secret: Zeroizing<String>,
-    pub add_meta: Option<OtpMeta>,
-    pub add_focused_field: usize,
-    pub unlock_error: bool,
-    pub unlock_error_msg: Option<String>,
+    pub toast: Option<Toast>,
+    pub job: Option<Job>,
+
     pub is_new_vault: bool,
+    pub passphrase_input: Zeroizing<String>,
     pub unlock_confirming: bool,
     pub passphrase_confirm: Zeroizing<String>,
-    pub vault_key_cache: Option<Zeroizing<Vec<u8>>>,
-    pub show_codes: bool,
-    // export
+    pub unlock_error: Option<String>,
+
+    /// Rank of the selected account among those on the list.
+    pub selected: usize,
+    pub search: String,
+    /// Whether keys go to the search.
+    pub searching: bool,
+    pub codes_hidden: bool,
+    /// Where the list was drawn and how far it had scrolled, to tell which
+    /// account a click is on.
+    pub list_area: Rect,
+    pub list_scroll: ListState,
+
+    /// A path, one or several URIs, or a secret.
+    pub add_input: Zeroizing<String>,
+    pub form_error: Option<String>,
+    pub adding: Option<OtpSecret>,
+    pub add_name: String,
+
+    /// Id and name of the account to confirm the deletion of.
+    pub deleting: Option<(String, String)>,
+
     pub export_checked: Vec<bool>,
     pub export_selected: usize,
-    pub export_qr_lines: Vec<String>,
-    /// Where Esc on the ExportQr screen returns to. Defaults to Export
-    /// (multi-account selection flow); set to Fullscreen when the QR
-    /// is opened for the currently-selected entry from the view.
-    pub export_qr_back: Screen,
-    // multi-otpauth list export
-    pub otpauth_list_qrs: Vec<Vec<String>>,
-    pub otpauth_list_titles: Vec<String>,
-    pub otpauth_list_index: usize,
-    // URI list export (`u` from the export screen): pairs of
-    // (display name, otpauth:// URI) shown as plain text so the user
-    // can select with the mouse natively or copy all with `y`.
-    pub export_uri_list: Vec<(String, String)>,
-    pub export_uri_scroll: u16,
-    // file picker
+    /// Title and content of each QR code to show.
+    pub qrs: Vec<(String, Vec<String>)>,
+    pub qr_index: usize,
+    pub qr_back: Screen,
+    /// Name and `otpauth://` URI of each account, shown as plain text so the
+    /// user can select with the mouse natively or copy all with `y`.
+    pub uris: Vec<(String, Zeroizing<String>)>,
+    pub uris_scroll: u16,
+
     pub fp_path: PathBuf,
     pub fp_entries: Vec<(String, bool)>,
     pub fp_selected: usize,
@@ -72,77 +107,54 @@ pub struct AppState {
     /// paths so a check survives navigating into other directories,
     /// letting the user compose a multi-folder import in one go.
     pub fp_checked: Vec<PathBuf>,
-    // pending QR scan
-    pub pending_scan_path: Option<PathBuf>,
-    // pending vault write (deferred one tick so "Saving…" toast renders first)
-    pub pending_vault_action: Option<PendingVaultAction>,
-    // OTP detail secret reveal
-    pub detail_revealing: bool,
-    pub detail_passphrase: Zeroizing<String>,
-    pub detail_secret_visible: bool,
-}
 
-impl Default for AppState {
-    fn default() -> Self {
-        Self::new()
-    }
+    pub revealing: bool,
+    pub reveal_passphrase: Zeroizing<String>,
+    pub secret_visible: bool,
 }
 
 impl AppState {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            screen: Screen::Unlock,
-            passphrase_input: Zeroizing::new(String::new()),
-            selected_index: 0,
-            status_message: None,
-            status_message_at: None,
-            add_name: String::new(),
-            add_secret_input: String::new(),
-            add_parsed_secret: Zeroizing::new(String::new()),
-            add_meta: None,
-            add_focused_field: 0,
-            unlock_error: false,
-            unlock_error_msg: None,
-            is_new_vault: false,
-            unlock_confirming: false,
-            passphrase_confirm: Zeroizing::new(String::new()),
-            vault_key_cache: None,
-            show_codes: true,
-            export_checked: Vec::new(),
-            export_selected: 0,
-            export_qr_lines: Vec::new(),
-            export_qr_back: Screen::Export,
-            otpauth_list_qrs: Vec::new(),
-            otpauth_list_titles: Vec::new(),
-            otpauth_list_index: 0,
-            export_uri_list: Vec::new(),
-            export_uri_scroll: 0,
-            fp_path: PathBuf::new(),
-            fp_entries: Vec::new(),
-            fp_selected: 0,
-            fp_query: String::new(),
-            fp_checked: Vec::new(),
-            pending_scan_path: None,
-            pending_vault_action: None,
-            detail_revealing: false,
-            detail_passphrase: Zeroizing::new(String::new()),
-            detail_secret_visible: false,
-        }
+    /// Good news: seen at a glance, then gone.
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.toast = Some(Toast {
+            text: text.into(),
+            tone: Tone::Good,
+            until: Some(SystemTime::now() + GLANCE),
+        });
     }
 
-    pub fn reset_detail_reveal(&mut self) {
-        self.detail_revealing = false;
-        self.detail_passphrase = Zeroizing::new(String::new());
-        self.detail_secret_visible = false;
+    /// Something to read, which stays until a key or a click.
+    pub fn tell(&mut self, tone: Tone, text: impl Into<String>) {
+        self.toast = Some(Toast {
+            text: text.into(),
+            tone,
+            until: None,
+        });
+    }
+
+    pub fn hide_secret(&mut self) {
+        self.revealing = false;
+        self.reveal_passphrase = Zeroizing::default();
+        self.secret_visible = false;
     }
 
     pub fn clear_add_form(&mut self) {
+        self.add_input = Zeroizing::default();
+        self.form_error = None;
+        self.adding = None;
         self.add_name.clear();
-        self.add_secret_input.clear();
-        self.add_parsed_secret = Zeroizing::new(String::new());
-        self.add_meta = None;
-        self.add_focused_field = 0;
-        self.status_message = None;
+        self.fp_query.clear();
+        self.fp_checked.clear();
+    }
+
+    /// The rank of the account drawn at this place of the screen. Each account
+    /// takes two lines, the second being a separator.
+    #[must_use]
+    pub fn account_at(&self, column: u16, row: u16) -> Option<usize> {
+        if !self.list_area.contains((column, row).into()) {
+            return None;
+        }
+        let line = usize::from(row - self.list_area.y);
+        (line % 2 == 0).then_some(self.list_scroll.offset() + line / 2)
     }
 }

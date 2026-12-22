@@ -7,16 +7,13 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use tofa_core::store::Vault;
 
-pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault: &Vault) {
+pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
     f.render_widget(Block::default().style(Style::default().bg(theme::BG)), area);
 
-    let entry_name = vault
-        .entries()
-        .get(state.selected_index)
-        .map(|e| e.name.as_str())
-        .unwrap_or("this entry");
+    let Some((_, entry_name)) = &state.deleting else {
+        return;
+    };
 
     let box_height = 9u16;
     let vert = Layout::default()

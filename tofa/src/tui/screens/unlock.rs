@@ -1,3 +1,4 @@
+use super::parts::{tail, wrap};
 use crate::theme::palette as theme;
 use crate::tui::state::AppState;
 use ratatui::{
@@ -13,23 +14,12 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
     f.render_widget(Block::default().style(Style::default().bg(theme::BG)), area);
 
     // Vault path — bottom of screen, very discreet
-    let raw_path = vault_path.to_string_lossy();
-    let display_path = if let Some(home) = dirs::home_dir() {
-        let home_str = home.to_string_lossy();
-        if raw_path.starts_with(home_str.as_ref()) {
-            format!("~{}", &raw_path[home_str.len()..])
-        } else {
-            raw_path.to_string()
-        }
-    } else {
-        raw_path.to_string()
+    let in_home = dirs::home_dir().and_then(|home| vault_path.strip_prefix(home).ok());
+    let path = match in_home {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => vault_path.display().to_string(),
     };
-    let max_path_w = (area.width as usize).saturating_sub(20);
-    let shown_path = if display_path.len() > max_path_w {
-        format!("…{}", &display_path[display_path.len() - max_path_w..])
-    } else {
-        display_path
-    };
+    let shown_path = tail(&path, usize::from(area.width.saturating_sub(20)));
     f.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled(shown_path, Style::default().fg(theme::SURFACE)),
@@ -49,7 +39,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
     let is_new = state.is_new_vault;
 
     let extra: u16 = if is_new { 3 } else { 0 } + if state.unlock_confirming { 4 } else { 0 };
-    let content_h: u16 = 11 + extra;
+    let content_h: u16 = 12 + extra;
 
     let vert = Layout::default()
         .direction(Direction::Vertical)
@@ -85,7 +75,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
         constraints.push(Constraint::Length(1)); // confirm label
         constraints.push(Constraint::Length(3)); // confirm input
     }
-    constraints.push(Constraint::Length(1)); // error
+    constraints.push(Constraint::Length(2)); // error
     constraints.push(Constraint::Length(1)); // gap
     constraints.push(Constraint::Length(1)); // footer
 
@@ -174,7 +164,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
     );
     idx += 1;
 
-    let input_dots = "•".repeat(state.passphrase_input.len());
+    let input_dots = "•".repeat(state.passphrase_input.chars().count());
     let pass_active = !state.unlock_confirming;
     f.render_widget(
         Paragraph::new(Line::from(vec![
@@ -188,11 +178,13 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(if state.unlock_error && pass_active {
-                    theme::DANGER
-                } else {
-                    theme::BORDER
-                }))
+                .border_style(
+                    Style::default().fg(if state.unlock_error.is_some() && pass_active {
+                        theme::DANGER
+                    } else {
+                        theme::BORDER
+                    }),
+                )
                 .style(Style::default().bg(theme::BG)),
         ),
         rows[idx],
@@ -210,7 +202,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
         );
         idx += 1;
 
-        let confirm_dots = "•".repeat(state.passphrase_confirm.len());
+        let confirm_dots = "•".repeat(state.passphrase_confirm.chars().count());
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(confirm_dots, Style::default().fg(theme::TEXT_MUTED)),
@@ -220,7 +212,7 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(if state.unlock_error {
+                    .border_style(Style::default().fg(if state.unlock_error.is_some() {
                         theme::DANGER
                     } else {
                         theme::BORDER
@@ -232,23 +224,13 @@ pub fn render(f: &mut Frame, area: Rect, state: &AppState, vault_path: &Path) {
         idx += 1;
     }
 
-    // Error message
-    if let Some(msg) = &state.unlock_error_msg {
+    // Error message, which may need two lines
+    if let Some(error) = &state.unlock_error {
+        let lines = wrap(error, usize::from(content_w));
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                msg.as_str(),
-                Style::default().fg(theme::DANGER),
-            )))
-            .alignment(Alignment::Center),
-            rows[idx],
-        );
-    } else if state.unlock_error {
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "Wrong passphrase.",
-                Style::default().fg(theme::DANGER),
-            )))
-            .alignment(Alignment::Center),
+            Paragraph::new(lines.join("\n"))
+                .style(Style::default().fg(theme::DANGER))
+                .alignment(Alignment::Center),
             rows[idx],
         );
     }

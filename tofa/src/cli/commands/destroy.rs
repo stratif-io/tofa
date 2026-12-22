@@ -1,20 +1,14 @@
-use crate::cli::{open_vault, read_passphrase, CliResult};
-use std::io::{self, Write};
+use crate::cli::{confirm, unlock, CliResult};
 use std::path::PathBuf;
+use tofa_core::Vault;
 
 pub fn run(vault_path: PathBuf) -> CliResult {
-    let pass = read_passphrase("Passphrase: ")?;
-    open_vault(&vault_path, &pass)?; // auth check only
-
-    eprint!("Destroy vault at {}? [y/N] ", vault_path.display());
-    io::stderr().flush()?;
-    let mut input = String::new();
-    io::stdin().read_line(&mut input)?;
-    if input.trim().to_lowercase() != "y" {
+    unlock(&vault_path)?;
+    if !confirm(&format!("Destroy vault at {}?", vault_path.display()))? {
         eprintln!("Aborted.");
         return Ok(());
     }
-    std::fs::remove_file(&vault_path)?;
+    Vault::destroy(&vault_path)?;
     eprintln!("Vault destroyed.");
     Ok(())
 }

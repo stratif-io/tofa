@@ -1,58 +1,34 @@
+use super::parts::{centred, panel, wrap};
 use crate::theme::palette as theme;
-use crate::tui::state::AppState;
+use crate::tui::state::{Toast, Tone};
 use ratatui::{
     layout::{Alignment, Rect},
-    style::{Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph},
+    style::{Style, Stylize},
+    text::Line,
+    widgets::Paragraph,
     Frame,
 };
 
-pub fn render(f: &mut Frame, area: Rect, state: &AppState) {
-    let Some(msg) = &state.status_message else {
-        return;
+pub fn render(f: &mut Frame, area: Rect, toast: &Toast) {
+    let (colour, mark) = match toast.tone {
+        Tone::Good => (theme::BRAND, "✓  "),
+        Tone::Mixed => (theme::WARNING, ""),
+        Tone::Bad => (theme::DANGER, ""),
     };
-
-    let is_copy = msg.contains("Copied") || msg.contains("copied");
-    let (border_col, text_col) = if is_copy {
-        (theme::BRAND, theme::BRAND)
-    } else {
-        (theme::DANGER, theme::DANGER)
-    };
-    let label = if is_copy {
-        format!("  ✓  {}  ", msg)
-    } else {
-        format!("  {}  ", msg)
-    };
-    let toast_w = (label.chars().count() as u16 + 2).min(area.width);
-    let toast_h = 3u16;
-    let toast = Rect {
-        x: area.x + (area.width.saturating_sub(toast_w)) / 2,
-        y: area.y + (area.height.saturating_sub(toast_h)) / 2,
-        width: toast_w,
-        height: toast_h,
-    };
-    f.render_widget(Clear, toast);
+    let width = area.width.min(76).saturating_sub(6);
+    let mut lines = wrap(&format!("{mark}{}", toast.text), usize::from(width));
+    let room = usize::from(area.height.saturating_sub(4)).max(1);
+    if lines.len() > room {
+        lines.truncate(room - 1);
+        lines.push("…".to_string());
+    }
+    let lines: Vec<Line> = lines.into_iter().map(Line::from).collect();
+    let widest = lines.iter().map(Line::width).max().unwrap_or(0) as u16;
+    let inside = panel(f, centred(area, widest + 6, lines.len() as u16 + 2), colour);
     f.render_widget(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(border_col))
-            .style(Style::default().bg(theme::BG)),
-        toast,
-    );
-    let inner = Rect {
-        x: toast.x + 1,
-        y: toast.y + 1,
-        width: toast.width.saturating_sub(2),
-        height: 1,
-    };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            label,
-            Style::default().fg(text_col).add_modifier(Modifier::BOLD),
-        )))
-        .alignment(Alignment::Center),
-        inner,
+        Paragraph::new(lines)
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(colour).bold()),
+        inside,
     );
 }

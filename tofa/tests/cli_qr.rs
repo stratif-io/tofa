@@ -34,6 +34,20 @@ fn tofa(tmp: &TempDir) -> Command {
     cmd
 }
 
+/// The only QR code of a picture.
+fn scan_qr_uri(picture: &std::path::Path) -> String {
+    let mut found = tofa_core::qr::scan_all_qr_uris(picture).unwrap();
+    assert_eq!(found.len(), 1);
+    found.remove(0)
+}
+
+/// The only account of a URI.
+fn parse_input(uri: &str) -> tofa_core::OtpSecret {
+    let mut import = tofa_core::import::parse_input(uri).unwrap();
+    assert_eq!(import.accounts.len(), 1);
+    import.accounts.remove(0)
+}
+
 #[test]
 fn qr_terminal_output_is_non_empty() {
     let tmp = setup();
@@ -112,8 +126,8 @@ fn qr_single_entry_preserves_full_otpauth_params() {
         .assert()
         .success();
 
-    let scanned_uri = tofa_core::qr::scan_qr_uri(&out_png).expect("scan QR");
-    let parsed = tofa_core::qr::parse_input(&scanned_uri).expect("parse URI");
+    let scanned_uri = scan_qr_uri(&out_png);
+    let parsed = parse_input(&scanned_uri);
 
     assert_eq!(parsed.secret, "CLIQRSINGLEAAAAA");
     assert_eq!(parsed.meta.issuer.as_deref(), Some("GitHub"));
@@ -159,7 +173,7 @@ fn qr_all_refuses_when_selection_mixes_periods() {
         .args(["qr", "--all"])
         .assert()
         .failure()
-        .stderr(contains("non-30s period"));
+        .stderr(contains("last 30s"));
 }
 
 #[test]
@@ -217,9 +231,9 @@ fn qr_all_multi_writes_one_png_per_entry_with_full_otpauth() {
     let mut found_60s = false;
     let mut found_30s = false;
     for entry in &pngs {
-        let uri = tofa_core::qr::scan_qr_uri(&entry.path()).expect("scan");
+        let uri = scan_qr_uri(&entry.path());
         assert!(uri.starts_with("otpauth://totp/"), "got: {uri}");
-        let parsed = tofa_core::qr::parse_input(&uri).expect("parse");
+        let parsed = parse_input(&uri);
         match parsed.meta.period {
             Some(30) => found_30s = true,
             Some(60) => {
@@ -262,11 +276,11 @@ fn qr_all_with_single_60s_entry_uses_otpauth_and_preserves_period() {
         .assert()
         .success();
 
-    let scanned_uri = tofa_core::qr::scan_qr_uri(&out_png).expect("scan");
+    let scanned_uri = scan_qr_uri(&out_png);
     assert!(
         scanned_uri.starts_with("otpauth://totp/"),
         "single-entry --all must use otpauth:// not migration; got: {scanned_uri}"
     );
-    let parsed = tofa_core::qr::parse_input(&scanned_uri).expect("parse");
+    let parsed = parse_input(&scanned_uri);
     assert_eq!(parsed.meta.period, Some(60));
 }

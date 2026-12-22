@@ -8,7 +8,7 @@ use std::path::Path;
 pub fn gen_docs_at(base: &Path, check: bool) -> Result<Vec<String>> {
     let ref_dir = base.join("docs/book/src/reference");
     fs::create_dir_all(&ref_dir).with_context(|| format!("creating {}", ref_dir.display()))?;
-    let root = tofa::cli::Cli::command();
+    let root = tofa_cli::cli::Cli::command();
     let mut diffs: Vec<String> = Vec::new();
     for sub in root.get_subcommands() {
         let name = sub.get_name();

@@ -1,4 +1,4 @@
-use crate::cli::{read_passphrase, CliResult};
+use crate::cli::{choose_passphrase, read_passphrase, CliResult};
 use clap::Args;
 use std::path::PathBuf;
 use tofa_core::Vault;
@@ -15,20 +15,12 @@ pub fn run(_args: InitArgs, vault_path: PathBuf) -> CliResult {
         .into());
     }
 
-    let pass = if std::env::var("TOFA_PASSPHRASE").is_ok() {
+    let pass = if std::env::var_os("TOFA_PASSPHRASE").is_some() {
         read_passphrase("")?
     } else {
-        let p = read_passphrase("Passphrase: ")?;
-        let confirm = rpassword::prompt_password("Confirm passphrase: ")?;
-        if p != confirm {
-            return Err("Passphrases do not match.".into());
-        }
-        p
+        choose_passphrase("Passphrase")?
     };
-
-    let vault = Vault::new();
-    vault.save(&vault_path, &pass)?;
-
+    Vault::create(&vault_path, &pass)?;
     eprintln!("Vault created at {}", vault_path.display());
     Ok(())
 }

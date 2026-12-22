@@ -1,13 +1,13 @@
 pub mod add_form;
 pub mod add_name;
+pub mod busy;
 pub mod delete_confirm;
 pub mod export;
-pub mod export_otpauth_list;
-pub mod export_qr;
 pub mod export_uri_list;
 pub mod file_picker;
 pub mod fullscreen;
 pub mod list;
-pub mod scanning_qr;
+mod parts;
+pub mod qr;
 pub mod toast;
 pub mod unlock;

@@ -33,5 +33,4 @@ under `landing/**`. See `.github/workflows/landing-deploy.yml`.
 - `public/demos/` — `.mp4` + `-poster.png` for each demo.
 - `Dockerfile` + `nginx.conf` — production image.
 - `.github/workflows/landing.yml` — the checks; `landing-deploy.yml` — build, push, deploy.
-- `compose.yaml` — the container on the server.
 - `DEPLOY.md` — full deploy + revert guide.

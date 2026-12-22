@@ -51,5 +51,14 @@ tofa code GitHub:you --copy
 tofa
 ```
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="/getting-started/tui.png">
+  <img src="tui.gif" alt="The TUI on eight demo accounts: every code changes at once, one is copied, shown in big digits, then as a QR code, and a search finds two of them" width="1040" height="700">
+</picture>
+
 Every code with its countdown. Click a row or press `y` to copy, `/` to
 search, `a` to add an account.
+
+To try it on the accounts of this picture instead of yours, download
+[the demo vault](https://tofa.stratif.io/demo-vault.enc), run
+`tofa --vault demo-vault.enc`, and type `winkwink`.

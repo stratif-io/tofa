@@ -21,7 +21,8 @@ const otps = Array.from({ length: 22 }, () => ({
 }));
 ---
 <section class="relative overflow-hidden">
-  <div aria-hidden="true" class="absolute -top-32 -right-32 w-[480px] h-[480px] rounded-full bg-brand/20 blur-3xl pointer-events-none"></div>
+  {/* Not on a narrow screen: behind the texts, it leaves them too little contrast. */}
+  <div aria-hidden="true" class="hidden md:block absolute -top-32 -right-32 w-[480px] h-[480px] rounded-full bg-brand/20 blur-3xl pointer-events-none"></div>
 
   <div class="otp-rain" aria-hidden="true">
     {otps.map((o) => (

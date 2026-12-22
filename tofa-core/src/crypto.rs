@@ -2,10 +2,10 @@
 
 use aes_gcm::{
     aead::{Aead, KeyInit},
-    Aes256Gcm, Key, Nonce,
+    Aes256Gcm,
 };
 use argon2::{Algorithm, Argon2, Params, Version};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -114,12 +114,18 @@ fn derive_key(
     Ok(key)
 }
 
+fn random<const N: usize>() -> Result<[u8; N], CryptoError> {
+    let mut bytes = [0; N];
+    SysRng
+        .try_fill_bytes(&mut bytes)
+        .map_err(|_| CryptoError::Encrypt)?;
+    Ok(bytes)
+}
+
 /// Seal `plaintext` with a passphrase, under a fresh salt and nonce.
 pub fn encrypt(format: Format, passphrase: &str, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce = [0u8; NONCE_LEN];
-    OsRng.fill_bytes(&mut salt);
-    OsRng.fill_bytes(&mut nonce);
+    let salt: [u8; SALT_LEN] = random()?;
+    let nonce: [u8; NONCE_LEN] = random()?;
 
     let mut out = Vec::new();
     let cost = match format {
@@ -135,8 +141,8 @@ pub fn encrypt(format: Format, passphrase: &str, plaintext: &[u8]) -> Result<Vec
     out.extend_from_slice(&nonce);
 
     let key = derive_key(passphrase, &salt, cost)?;
-    let sealed = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
-        .encrypt(Nonce::from_slice(&nonce), plaintext)
+    let sealed = Aes256Gcm::new((&*key).into())
+        .encrypt((&nonce).into(), plaintext)
         .map_err(|_| CryptoError::Encrypt)?;
     out.extend_from_slice(&sealed);
     Ok(out)
@@ -157,10 +163,11 @@ pub fn decrypt(passphrase: &str, blob: &[u8]) -> Result<(Zeroizing<Vec<u8>>, For
     }
     let (salt, rest) = rest.split_at(SALT_LEN);
     let (nonce, sealed) = rest.split_at(NONCE_LEN);
+    let nonce = nonce.try_into().expect("twelve bytes");
 
     let key = derive_key(passphrase, salt, cost)?;
-    let plaintext = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key.as_ref()))
-        .decrypt(Nonce::from_slice(nonce), sealed)
+    let plaintext = Aes256Gcm::new((&*key).into())
+        .decrypt(nonce, sealed)
         .map_err(|_| CryptoError::Decrypt)?;
     Ok((Zeroizing::new(plaintext), format))
 }

@@ -99,15 +99,24 @@ await Promise.all([
     }
   }),
   pass(async ({ page, at, keep }) => {
-    await at(18);
+    await at(18.75);
+    for (const text of ['g', 'gi', 'git']) {
+      await page.locator('#search-input').fill(text);
+      await keep(`search-${text}`);
+    }
+    await at(19);
+    await page.locator('#search-input').fill('gith');
+    await keep('search-gith');
     await page.evaluate(point);
-    await keep('hover-18');
+    await keep('hover-19');
+    await at(19.75);
     await page.evaluate(() => document.querySelector('.account-copy').click());
     await page.waitForTimeout(60);
-    await keep('copied-18');
-    await at(19);
     await page.evaluate(point);
     await keep('copied-19');
+    await at(20);
+    await page.evaluate(point);
+    await keep('copied-20');
   }),
 ]);
 await browser.close();

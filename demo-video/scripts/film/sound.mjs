@@ -249,20 +249,20 @@ band(19, SCREEN.start, C);
 hit(SCREEN.start, 0.4);
 band(SCREEN.start, TRAY.start, Am, { bright: 2600 });
 hit(TRAY.start, 0.4);
-band(TRAY.start, 24.5, D, { bright: 2800 });
-band(24.5, SIGNED.start, D, { bright: 3200 });
+band(TRAY.start, TRAY.type[3], C, { bright: 2800 });
+band(TRAY.type[3], SIGNED.start, D, { bright: 3200 });
 wink(SHELL.take + 3.478);
 for (const move of [SHELL.close, TRAY.close, TRAY.copied]) slide(move, 0.07);
-for (const click of [TRAY.open, TRAY.click]) key(click, 0.7);
+for (const press of [TRAY.open, ...TRAY.type, TRAY.click]) key(press, 0.7);
 wink(TRAY.click);
 
-// The code goes in, one digit after the other.
+// The code is pasted.
 slide(SIGNED.start);
 rise(SIGNED.start, SIGNED.done, 0.3);
 ['E4', 'F#4', 'G#4', 'B4', 'D#5', 'E5'].forEach((name, i) => {
-  key(SIGNED.paste + i / 15, 0.5);
-  pluck(SIGNED.paste + i / 15, name, { gain: 0.16 });
+  pluck(SIGNED.paste + i / 30, name, { gain: 0.16 });
 });
+key(SIGNED.paste, 0.9);
 hit(SIGNED.done);
 band(SIGNED.done, END.start, E, { bright: 3000 });
 

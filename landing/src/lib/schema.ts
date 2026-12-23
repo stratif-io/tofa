@@ -27,7 +27,7 @@ export const videoSchema = {
   thumbnailUrl: 'https://tofa.stratif.io/film/poster.webp',
   contentUrl: 'https://tofa.stratif.io/film/tofa.mp4',
   uploadDate: '2026-12-23T00:00:00+02:00',
-  duration: 'PT33S',
+  duration: 'PT34S',
 } as const;
 
 export const faqPageSchema = {

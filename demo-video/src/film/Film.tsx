@@ -127,34 +127,43 @@ const Codes: React.FC = () => {
   );
 };
 
-/** What the app showed at a second of the code: the pointer comes to it, then copies it. */
-const CLICKED = 17 + TRAY.click - TRAY.start;
-const picture = (second: number) => {
-  if (second < 18) return "list-17";
-  if (second < CLICKED) return second < CLICKED - 0.27 ? "list-18" : "hover-18";
-  return second < 19 ? "copied-18" : "copied-19";
-};
+/** The second of the code at a second of the film, in the app. */
+const life = (time: number) => 17 + time - TRAY.start;
+
+/** What the app showed, and since when: a search, the pointer on the code, a click. */
+const PICTURES: [number, string][] = [
+  [17, "list-17"],
+  [18, "list-18"],
+  [life(TRAY.type[0]), "search-g"],
+  [life(TRAY.type[1]), "search-gi"],
+  [life(TRAY.type[2]), "search-git"],
+  [life(TRAY.type[3]), "search-gith"],
+  [life(TRAY.click) - 0.3, "hover-19"],
+  [life(TRAY.click), "copied-19"],
+  [20, "copied-20"],
+];
+const picture = (second: number) => PICTURES.filter(([from]) => second >= from).pop()![1];
 
 const Tray: React.FC = () => {
   const frame = useCurrentFrame();
   const [menu, scale] = [2.9, 2.9];
-  const life = 17 + frame / FPS - TRAY.start; // The second of the code.
+  const second = life(frame / FPS);
   const icon = { x: WIDTH - TRAY_FROM_RIGHT * menu, y: 13 * menu };
   const left = icon.x - 160 * scale;
   const top = 26 * menu + 16;
   const drop = tween(frame, [at(TRAY.open), at(TRAY.open) + 9], [0, 1]);
   const code = { x: left + 270 * scale, y: top + 143 * scale };
   const path = (from: number, over: number, to: number) =>
-    interpolate(frame, [at(TRAY.start), at(TRAY.open) - 2, at(TRAY.open) + 10, at(TRAY.click) - 8], [from, over, over, to], {
+    interpolate(frame, [at(TRAY.start), at(TRAY.open) - 2, at(TRAY.type[3]), at(TRAY.click) - 8], [from, over, over, to], {
       easing: easeInOut,
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
-  // The camera goes to the first account, then to what the app says at its foot once the code is copied.
+  // The camera goes to the search and the account, then to what the app says at its foot once the code is copied.
   const close = tween(frame, [at(TRAY.close), at(TRAY.close) + 14], [0, 1], easeInOut);
   const down = tween(frame, [at(TRAY.copied), at(TRAY.copied) + 11], [0, 1], easeInOut);
-  const zoom = 1 + close * 0.8 + down * 0.6;
-  const look = { x: icon.x, y: top + (141 + down * (438.5 - 141)) * scale };
+  const zoom = 1 + close * 1.2;
+  const look = { x: icon.x, y: top + (126 + down * (438.5 - 126)) * scale };
   const x = look.x + (WIDTH / 2 - look.x) * close - look.x * zoom;
   const y = look.y + (HEIGHT / 2 - look.y) * close - look.y * zoom;
   const pressed = [TRAY.open, TRAY.click].some((click) => frame >= at(click) - 2 && frame < at(click) + 3);
@@ -167,13 +176,13 @@ const Tray: React.FC = () => {
         <MenuBar scale={menu} pressed={frame >= at(TRAY.open)} time="10:54 PM" style={{ position: "absolute", left: 0, right: 0, top: tween(frame, [at(TRAY.start), at(TRAY.start) + 9], [-90, 0]) }} />
         {drop > 0 && (
           <App
-            picture={picture(life)}
-            left={30 - life}
+            picture={picture(second)}
+            left={30 - second}
             scale={scale}
             style={{ position: "absolute", left, top, clipPath: `inset(-4px -4px ${(1 - drop) * 100}% -4px round 32px)`, transform: `translateY(${(1 - drop) * -30}px)` }}
           />
         )}
-        <Pointer x={path(1000, icon.x, code.x)} y={path(1180, icon.y, code.y)} size={76} pressed={pressed} />
+        <Pointer x={path(1000, icon.x, code.x)} y={path(1180, icon.y, code.y)} size={76 - close * 26} pressed={pressed} />
       </div>
     </>
   );

@@ -72,6 +72,22 @@ const Boxes: React.FC<{ shown: number; size: number; caret: boolean; line: strin
   </div>
 );
 
+/** The keys that paste. */
+const Paste: React.FC<{ down: boolean }> = ({ down }) => (
+  <div style={{ display: "flex", gap: 22, transform: `scale(${down ? 0.93 : 1})` }}>
+    {[
+      <svg key="command" width={104} height={104} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.9}>
+        <path d="M9 9H6.2A2.8 2.8 0 1 1 9 6.2V17.8A2.8 2.8 0 1 1 6.2 15H17.8A2.8 2.8 0 1 1 15 17.8V6.2A2.8 2.8 0 1 1 17.8 9Z" />
+      </svg>,
+      "V",
+    ].map((key, i) => (
+      <div key={i} style={{ width: 196, height: 196, borderRadius: 42, display: "grid", placeItems: "center", ...heavy(124), letterSpacing: 0, background: down ? color.violet : color.ink, color: down ? color.ink : color.paper }}>
+        {key}
+      </div>
+    ))}
+  </div>
+);
+
 /** The site again, another day: it asks for the code, goes up, and comes back to receive it. */
 export const SignIn: React.FC = () => {
   const frame = useCurrentFrame();
@@ -81,7 +97,7 @@ export const SignIn: React.FC = () => {
     - tween(frame, [out, out + 9], [0, HEIGHT], easeIn)
     + (frame >= back ? tween(frame, [back, back + 10], [0, HEIGHT], easeOut) : 0)
     - tween(frame, [end, end + 8], [0, HEIGHT], easeIn);
-  const shown = Math.floor(tween(frame, [at(SIGNED.paste), at(SIGNED.paste) + 12], [0, 6], linear));
+  const shown = Math.floor(tween(frame, [at(SIGNED.paste), at(SIGNED.paste) + 5], [0, 6], linear));
   const done = tween(frame, [at(SIGNED.done), at(SIGNED.done) + 9], [0, 1], easeOut);
   const line = done > 0.4 ? color.green : color.ink;
   return (
@@ -91,6 +107,11 @@ export const SignIn: React.FC = () => {
           Enter your
           <br />
           6-digit code.
+          {frame >= back && (
+            <div style={{ position: "absolute", right: 0, top: 200 }}>
+              <Paste down={frame >= at(SIGNED.paste) - 2 && frame < at(SIGNED.paste) + 7} />
+            </div>
+          )}
         </div>
         <div style={{ ...heavy(350), position: "absolute", left: -12, top: 0, color: color.green, transform: `translateY(${(1 - done) * 125}%)` }}>Signed in.</div>
       </div>

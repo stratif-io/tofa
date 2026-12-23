@@ -22,8 +22,8 @@ export const ASK = { start: 15 };
 /** Three places to take it from. Each time, the picture goes to the code. */
 export const SHELL = { start: 17, take: 15.6, close: 19.25 };
 export const SCREEN = { start: 20.5 };
-export const TRAY = { start: 22.5, open: 23, close: 23.5, click: 24.25, copied: 24.4 };
+export const TRAY = { start: 22.5, open: 23, close: 23.75, type: [24.125, 24.25, 24.375, 24.5], click: 25.25, copied: 25.4 };
 
-export const SIGNED = { start: 25.5, paste: 26, done: 26.5 };
-export const END = { start: 28, wink: 29.5 };
-export const LENGTH = 32.5;
+export const SIGNED = { start: 26.5, paste: 27, done: 27.5 };
+export const END = { start: 29, wink: 30.5 };
+export const LENGTH = 33.5;

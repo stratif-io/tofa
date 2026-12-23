@@ -1,5 +1,5 @@
 <!-- title: Quick start: your first 2FA code in the terminal -->
-<!-- description: Create an encrypted vault, add an account from its key or its QR code, then print its TOTP code or copy it. Four short steps. -->
+<!-- description: Create an encrypted vault, scan the QR code that a site shows on your screen, then print its TOTP code or copy it. Four short steps. -->
 
 # Quick start
 
@@ -15,7 +15,21 @@ You'll be asked for a passphrase. The vault is created at
 
 ## 2. Add an account
 
-From a base32 secret:
+Turn on two-factor authentication on a site. When it shows its QR code, leave it
+on your screen:
+
+```bash
+tofa scan
+```
+
+It reads the code, keeps the account, and prints the first six digits: the site
+asks for them to finish. You never need the QR code again.
+
+> The first time, macOS asks to let your terminal record the screen. Allow it,
+> reopen the terminal if macOS wants you to, then scan again.
+> [More about `tofa scan`](../reference/scan.md).
+
+No QR code on your screen? From the key that the site gives:
 
 ```bash
 tofa add --name "GitHub:you" --secret JBSWY3DPEHPK3PXP

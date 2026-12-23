@@ -18,16 +18,24 @@ For macOS and Linux. Also with [Homebrew, Cargo, or as a Mac app](#install).
 
 **[Website](https://tofa.stratif.io)** · **[Docs](https://docs.tofa.stratif.io/)** · **[Releases](https://github.com/stratif-io/tofa/releases)** · **[Discussions](https://github.com/stratif-io/tofa/discussions)**
 
-## One code, three ways
+## Scan it once, keep it forever
 
 <a href="https://tofa.stratif.io/#film">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/film-still.webp">
-    <img src="docs/readme/film.webp" alt="The film of TOFA: the same code, at the same second, in a shell, in the full-screen terminal and in the Mac app" width="100%">
+    <img src="docs/readme/film.webp" alt="The film of TOFA: the computer reads the QR code of a site, its vault keeps the account, and the code is there when a site asks for it" width="100%">
   </picture>
 </a>
 
-*Forty seconds with one real code, until it runs out. [Watch it with sound](https://tofa.stratif.io/#film).*
+*All of TOFA, in half a minute. [Watch it with sound](https://tofa.stratif.io/#film).*
+
+```bash
+tofa init                 # once: makes your vault, one encrypted file
+tofa scan                 # a site shows a QR code: reads it on your screen, and keeps it
+tofa code github --copy   # a site asks for a code: copies it, ready to paste
+```
+
+## Three ways to take a code
 
 | In your shell | In a full-screen terminal | In your Mac's menu bar |
 | --- | --- | --- |

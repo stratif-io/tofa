@@ -42,16 +42,31 @@ scripts/film/record.py ──→ out/takes ──→ takes.mjs ──→ src/fil
    (real shells, real tofa)                (cells and colours)           ├─→ src/film/Film.tsx ─→ export.mjs
 scripts/film/app.mjs ────→ public/film/app (the app's real pages) ───────┤
 scripts/film/sound.mjs ──→ public/film/soundtrack.wav ───────────────────┘
+   (public/film/music.opus, and its sounds)
 ```
 
 - `src/film/script.ts`: when everything happens. The picture and the sound both
   read it: move a scene there, and its sound follows.
 - `src/film/Film.tsx`: the shots. `Pages.tsx` is the site that asks,
   `Laptop.tsx` the computer that keeps, `MenuBar.tsx` the app.
-- `scripts/film/sound.mjs`: the music and the sounds, computed note by note, so
-  there is no licence to clear. 120 beats per minute: a second is two beats.
+- `scripts/film/sound.mjs`: the music, cut where the picture is cut, and the
+  sounds, which it computes. 120 beats per minute: a second is two beats.
 - `src/film/ThreeFaces.tsx` is not in the film: it is the picture that opens the
   documentation.
+
+### The music
+
+[Retro Synths](https://freemusicarchive.org/music/holiznacc0/power-pop/retro-synths/),
+by HoliznaCC0, who gave it to the public domain
+([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `music.opus`,
+in `public/film`, is its first hundred seconds.
+
+It comes out of a small loudspeaker while the site talks about a phone, fills the
+room once it is about a computer, and goes on behind the lid when the lid shuts.
+
+To change it, take a track that is in the public domain too, and at 120 beats per
+minute. In `sound.mjs`, `CUTS` says which part of it plays when, `ROOT` is the
+note of its key, and `MUSIC` is how loud it is.
 
 ### Film it again
 

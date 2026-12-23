@@ -1,9 +1,11 @@
 ---
 title: "otpauth-migration links: decode them offline | TOFA"
 description: "What is inside the otpauth-migration QR code of Google Authenticator, and how to get your keys out of it on your own computer, without a website."
-heading: What is inside an otpauth-migration link, and how to open it.
-answer: "Your accounts, with their secret keys. It is what the QR code of Google Authenticator holds when you transfer them, in a format that few apps read. One command turns it into ordinary links, on your own computer. Never paste it into a website: whoever has this link has your codes."
+heading: How to open an otpauth-migration link.
+answer: "One command opens it, on your own computer, and another turns it into ordinary links. It is what the QR code of Google Authenticator holds when you transfer accounts: their names and their secret keys. So never paste it into a website: whoever has this link has your codes."
+picture: "The bytes of one account in an otpauth-migration link, field by field: secret, name, issuer, algorithm, digits and type."
 order: 4
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

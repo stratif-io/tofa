@@ -3,7 +3,9 @@ title: "Authenticator apps for Mac, December 2026 | TOFA"
 description: "Eight authenticators that run on a Mac and were updated in 2026: their price, whether they sync, what each is best at. And three left without updates."
 heading: "Authenticator apps for the Mac that are still alive."
 answer: "Apple Passwords is on your Mac already, and is enough for many people. To have your codes on every device, take Ente Auth or Proton Authenticator. To keep them on your computer only, KeePassXC, G2FA or TOFA. Google, Microsoft, Authy and 2FAS have no app for the Mac."
+picture: "When eleven authenticators for the Mac were last updated: eight in 2026, Step Two in 2022, OTP Auth in 2023 and OTP Conductor in 2024."
 order: 9
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

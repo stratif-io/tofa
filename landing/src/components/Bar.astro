@@ -11,6 +11,7 @@ const { always = false } = Astro.props as { always?: boolean };
 <nav id="bar" aria-label="Shortcuts" class:list={['top-0 z-10 bg-ink text-violet [--behind:var(--color-ink)]', always ? 'sticky' : 'fixed inset-x-0 transition-[translate,visibility] duration-300 ease-out [&:not(.is-shown)]:invisible [&:not(.is-shown)]:-translate-y-full']}>
   <div class="flex h-15 items-center gap-x-6 px-margin">
     <a href={always ? '/' : '#top'} class="mr-auto flex items-center gap-2.5 text-heading leading-none"><Wink className="h-9 w-auto" />TOFA</a>
+    {always && <a href="/guides" class="py-3 font-semibold decoration-2 underline-offset-[0.35em] hover:underline max-sm:hidden" data-umami-event="link-bar-guides">Guides</a>}
     <code data-code="GitHub" class="text-lead font-bold text-(--now)">{spaced(totp(ACCOUNTS[0].secret, EXAMPLE.step))}</code>
     <a href={always ? '/#install' : '#install'} class="button min-h-11! px-5! text-body!" data-umami-event="cta-bar-install"><span>Install</span></a>
   </div>

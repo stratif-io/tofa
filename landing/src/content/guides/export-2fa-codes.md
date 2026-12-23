@@ -3,7 +3,9 @@ title: "Which authenticators let you export your codes? | TOFA"
 description: "Fourteen authenticators and password managers: which ones give you your 2FA secret keys back, in which format, and whether the file is encrypted."
 heading: "Which authenticators give you your codes back?"
 answer: "Most do. Google Authenticator gives them as QR codes, and Aegis, 2FAS, Ente Auth, Proton Authenticator, Bitwarden, 1Password and KeePassXC as a file. Authy only sends them to those who ask in writing, under European law. Microsoft Authenticator gives nothing: to leave it, you set up every account again."
+picture: "What twelve authenticators let you take away: QR codes, a file or links from ten of them, nothing from Microsoft Authenticator, and from Authy only if you ask in writing."
 order: 7
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

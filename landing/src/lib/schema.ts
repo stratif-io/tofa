@@ -1,14 +1,30 @@
 import type { CollectionEntry } from 'astro:content';
 import faq from '../content/faq.json';
+import { FILM, MOMENTS } from './film';
+import { inline } from './inline';
 import { SITE } from './seo';
 
-const author = { '@type': 'Person', name: 'Carlo Abi Chahine' } as const;
-const publisher = { '@type': 'Organization', name: 'Stratif', url: 'https://stratif.io', logo: 'https://tofa.stratif.io/favicon.svg' } as const;
+const HOME = `${SITE.url}/`;
+const author = { '@type': 'Person', name: 'Carlo Abi Chahine', url: 'https://github.com/cabichahine' } as const;
+const publisher = { '@type': 'Organization', name: 'Stratif', url: 'https://stratif.io' } as const;
+
+/** The name that search engines show for the site, and those that tell it from its namesakes. */
+export const webSiteSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: SITE.name,
+  alternateName: ['TOFA 2FA', 'TOFA authenticator', 'tofa.stratif.io'],
+  url: HOME,
+} as const;
 
 export const softwareApplicationSchema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'TOFA',
+  url: HOME,
+  mainEntityOfPage: HOME,
+  image: `${SITE.url}/tofa-terminal-and-menu-bar.webp`,
+  sameAs: [SITE.repo, 'https://crates.io/crates/tofa'],
   operatingSystem: 'macOS, Linux',
   applicationCategory: 'SecurityApplication',
   description: 'Open-source TOTP authenticator for your terminal and your Mac’s menu bar. Your 2FA codes stay in one encrypted file on your machine. Imports from Google Authenticator, Aegis, 2FAS, Bitwarden and more.',
@@ -19,15 +35,26 @@ export const softwareApplicationSchema = {
   publisher,
 } as const;
 
+const LENGTH = 34;
+
+/** On the page of the film, and nowhere else: a video result leads to the page where it is the subject. */
 export const videoSchema = {
   '@context': 'https://schema.org',
   '@type': 'VideoObject',
-  name: 'TOFA: scan a 2FA QR code once, keep it on your computer',
-  description: 'A site shows a QR code. The computer reads it on its own screen, one encrypted vault keeps the account, and the code is there each time a site asks: in a shell, in a full-screen terminal or in the menu bar of a Mac.',
-  thumbnailUrl: 'https://tofa.stratif.io/film/poster.webp',
-  contentUrl: 'https://tofa.stratif.io/film/tofa.mp4',
+  name: FILM.title,
+  description: FILM.description,
+  thumbnailUrl: `${SITE.url}/film/poster.webp`,
+  contentUrl: `${SITE.url}/film/tofa.mp4`,
   uploadDate: '2026-12-23T00:00:00+02:00',
-  duration: 'PT34S',
+  duration: `PT${LENGTH}S`,
+  creator: author,
+  hasPart: MOMENTS.map(({ at, title }, i) => ({
+    '@type': 'Clip',
+    name: title,
+    startOffset: at,
+    endOffset: MOMENTS[i + 1]?.at ?? LENGTH,
+    url: `${SITE.url}/film?t=${at}`,
+  })),
 } as const;
 
 export const faqPageSchema = {
@@ -36,38 +63,22 @@ export const faqPageSchema = {
   mainEntity: faq.entries.map((e) => ({
     '@type': 'Question',
     name: e.q,
-    acceptedAnswer: { '@type': 'Answer', text: e.a },
+    acceptedAnswer: { '@type': 'Answer', text: inline(e.a) },
   })),
-} as const;
-
-/** The name that search engines show for the site, and the one that tells it from its namesakes. */
-export const webSiteSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: SITE.name,
-  alternateName: ['TOFA 2FA', 'TOFA authenticator'],
-  url: `${SITE.url}/`,
-} as const;
-
-export const organizationSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'Stratif',
-  url: 'https://stratif.io',
-  logo: 'https://tofa.stratif.io/favicon.svg',
 } as const;
 
 export const guideSchemas = ({ id, data }: CollectionEntry<'guides'>) => {
   const url = `${SITE.url}/guides/${id}`;
-  const path = [{ name: SITE.name, item: SITE.url }, { name: 'Guides', item: `${SITE.url}/guides` }, { name: data.heading, item: url }];
+  const path = [{ name: SITE.name, item: HOME }, { name: 'Guides', item: `${SITE.url}/guides` }, { name: data.heading, item: url }];
   return [
     {
       '@context': 'https://schema.org',
-      '@type': 'TechArticle',
+      '@type': 'Article', // Google reads no more precise type, such as TechArticle.
       headline: data.heading,
       description: data.description,
-      url,
-      image: SITE.ogImage,
+      mainEntityOfPage: url,
+      image: `${url}.png`,
+      datePublished: data.published.toISOString(),
       dateModified: data.checked.toISOString(),
       author,
       publisher,

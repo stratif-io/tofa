@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import Bar from '../components/Bar.astro';
+import FilmPlayer from '../components/FilmPlayer.astro';
+import Footer from '../components/Footer.astro';
+import TryIt from '../components/TryIt.astro';
+import { FILM, MOMENTS } from '../lib/film';
+import { inline } from '../lib/inline';
+import { videoSchema } from '../lib/schema';
+
+const poster = { src: '/film/poster.webp', width: 1920, height: 1080, alt: 'The command tofa scan has just read the QR code of GitHub on the screen, and added the account.' };
+---
+<Base title={`${FILM.title} | TOFA`} description={FILM.description} type="video.other" image={poster} jsonLd={[videoSchema]}>
+  <link slot="head" rel="preload" as="image" href={poster.src} fetchpriority="high" />
+  <Bar always />
+  <main id="main">
+    <section class="bg-ink px-margin pb-section text-violet [--behind:var(--color-ink)]">
+      <div class="flex flex-wrap items-center justify-between gap-x-12 gap-y-5 py-6">
+        <h1 class="-ml-[0.03em] text-subtitle">{FILM.title}.</h1>
+        <button type="button" class="button" data-play data-umami-event="film-play"><span>Play with sound</span></button>
+      </div>
+      <FilmPlayer class="max-w-[calc((100svh-11rem)*16/9)] max-sm:-mx-margin max-sm:w-screen" />
+    </section>
+    <section class="bg-violet py-section">
+      <h2 class="-ml-[0.04em] px-margin text-title" data-rise>Step by step.</h2>
+      <ol class="mt-10">
+        {MOMENTS.map(({ at, title, text }) => (
+          <li data-rise>
+            <a href={`/film?t=${at}`} data-moment={at} data-umami-event={`film-moment-${at}`} class="grid items-baseline gap-x-10 px-margin py-5 hover:bg-ink hover:text-violet data-now:bg-ink data-now:text-violet md:grid-cols-[4rem_5fr_4fr]">
+              <span class="text-lead font-bold">0:{String(at).padStart(2, '0')}</span>
+              <span class="text-subtitle">{title}.</span>
+              <span class="text-lead max-md:mt-2 [&_code]:font-bold" set:html={inline(text)} />
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+    <section class="bg-paper px-margin py-section">
+      <TryIt umamiEvent="film-install-copy" />
+    </section>
+  </main>
+  <Footer />
+</Base>

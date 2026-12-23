@@ -1,5 +1,6 @@
 ---
 import faq from '../content/faq.json';
+import { inline } from '../lib/inline';
 ---
 <section id="faq" class="bg-paper px-margin py-section">
   <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[2fr_3fr]">
@@ -11,7 +12,7 @@ import faq from '../content/faq.json';
             {q}
             <svg viewBox="0 0 14 14" class="size-4 shrink-0 transition-transform group-open:rotate-45" aria-hidden="true"><path d="M5.5 0h3v5.5H14v3H8.5V14h-3V8.5H0v-3h5.5Z" fill="currentColor" /></svg>
           </summary>
-          <p class="max-w-[38em] px-5 pb-6">{a}</p>
+          <p class="max-w-[38em] px-5 pb-6 wrap-anywhere [&_a]:link [&_code]:font-bold" set:html={inline(a)} />
         </details>
       ))}
     </div>

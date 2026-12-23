@@ -3,25 +3,25 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import type { MarkdownHeading } from 'astro';
 import Base from './Base.astro';
 import Bar from '../components/Bar.astro';
-import CopyButton from '../components/CopyButton';
 import Footer from '../components/Footer.astro';
 import GuideFace from '../components/GuideFace.astro';
+import TryIt from '../components/TryIt.astro';
 import { guideSchemas } from '../lib/schema';
 
 const { guide, headings } = Astro.props as { guide: CollectionEntry<'guides'>; headings: MarkdownHeading[] };
-const { title, description, heading, answer, checked } = guide.data;
+const { title, description, heading, answer, picture, checked } = guide.data;
+const image = { src: `/guides/${guide.id}.png`, width: 1600, height: 840, alt: picture };
 const contents = headings.filter(({ depth }) => depth === 2);
 const others = (await getCollection('guides', ({ id }) => id !== guide.id)).sort((a, b) => a.data.order - b.data.order);
-const install = 'curl -fsSL https://tofa.stratif.io/install.sh | sh';
-const day = checked.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const updated = { iso: checked.toISOString().slice(0, 10), text: checked.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) };
 ---
-<Base {title} {description} type="article" jsonLd={guideSchemas(guide)}>
+<Base {title} {description} {image} type="article" jsonLd={guideSchemas(guide)}>
   <Bar always />
   <main id="main">
     <article>
       <header class="gauge">
-        <GuideFace {heading} {answer} />
-        <div class="gauge-field" aria-hidden="true" inert><GuideFace {heading} {answer} double /></div>
+        <GuideFace {heading} {answer} {updated} />
+        <div class="gauge-field" aria-hidden="true" inert><GuideFace {heading} {answer} {updated} double /></div>
       </header>
       <div class="grid grid-cols-1 gap-x-16 gap-y-12 bg-paper px-margin py-section lg:grid-cols-[2fr_5fr]">
         <nav aria-label="On this page" class="max-lg:hidden">
@@ -30,18 +30,14 @@ const day = checked.toLocaleDateString('en-GB', { day: 'numeric', month: 'long',
           </ol>
         </nav>
         <div class="guide">
+          <img {...image} class="block h-auto w-full max-sm:-mx-margin max-sm:-mt-section max-sm:w-screen max-sm:max-w-none" />
           <slot />
-          <p class="mt-14!">Every command and every fact here was checked on <time datetime={checked.toISOString().slice(0, 10)}>{day}</time>. Something has changed? <a href={`https://github.com/stratif-io/tofa/edit/main/landing/src/content/guides/${guide.id}.md`}>Correct this page</a>.</p>
+          <p class="mt-14!">Every command and every fact here was checked on <time datetime={updated.iso}>{updated.text}</time>. Something has changed? <a href={`https://github.com/stratif-io/tofa/edit/main/landing/src/content/guides/${guide.id}.md`}>Correct this page</a>.</p>
         </div>
       </div>
     </article>
     <section class="bg-violet px-margin py-section [--behind:var(--color-violet)]">
-      <h2 class="-ml-[0.04em] text-title">Try it. It’s one line.</h2>
-      <div class="mt-10 flex min-h-[8.5rem] items-center justify-between gap-x-8 gap-y-5 bg-ink p-6 text-paper max-md:flex-col max-md:items-stretch max-sm:px-4 md:px-8">
-        <pre class="min-w-0 text-[clamp(1rem,2.3vw,2.125rem)] leading-normal font-bold tracking-[-0.02em] whitespace-pre-wrap max-md:wrap-anywhere max-sm:text-[min(1rem,3.9vw)]"><code>{install}</code></pre>
-        <CopyButton value={install} umamiEvent="guide-install-copy" client:visible />
-      </div>
-      <p class="mt-5 max-w-[36em]">Free and open source, for macOS and Linux. <a class="link font-bold" href="/#install">Homebrew, Cargo and the Mac app</a></p>
+      <TryIt umamiEvent="guide-install-copy" />
       {others.length > 0 && (
         <h2 class="mt-section text-subtitle">Other guides</h2>
         <ul class="mt-6 grid gap-x-16 gap-y-3 text-lead md:grid-cols-2">

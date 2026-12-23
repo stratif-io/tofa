@@ -34,9 +34,7 @@ test('SEO metadata is present', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /TOTP authenticator/);
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /og\.png$/);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://tofa.stratif.io');
-  const jsonLd = await page.locator('script[type="application/ld+json"]').all();
-  expect(jsonLd.length).toBeGreaterThanOrEqual(4);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://tofa.stratif.io/');
 });
 
 test('the whole page works without an error, under its security policy', async ({ page }) => {

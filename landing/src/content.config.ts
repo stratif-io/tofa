@@ -10,7 +10,9 @@ const guides = defineCollection({
     description: z.string().max(160),
     heading: z.string(), // On the page, and in the list of the guides.
     answer: z.string(), // The whole answer, in two or three sentences: many readers need nothing else.
+    picture: z.string(), // What public/guides/<name of the file>.png shows, for who cannot see it.
     order: z.number(), // In the list, the most asked first.
+    published: z.coerce.date(),
     checked: z.coerce.date(), // When every command and every fact was last checked.
   }),
 });

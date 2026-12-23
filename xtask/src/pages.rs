@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 
 const SITE: &str = "https://docs.tofa.stratif.io/";
+const NAME: &str = "TOFA docs";
 const PICTURE: &str = "https://tofa.stratif.io/og.png";
 /// To search engines, the documentation is a site of its own, and its home page names it.
 const HOME: &str = "<script type=\"application/ld+json\">\
@@ -28,24 +29,22 @@ pub fn finish(book: &Path) -> Result<()> {
             let path = book.join(format!("dist/{file}.html"));
             let built = fs::read_to_string(&path)
                 .with_context(|| format!("reading {}: is the book built?", path.display()))?;
-            let built = put(file, &built, "<title>", "</title>", &title)?;
+            let title_tag = format!("<title>{title}</title>");
+            let built = put(file, &built, "<title>", "</title>", &title_tag)?;
             let more = format!(
-                "{description}\">\n\
+                "<meta name=\"description\" content=\"{description}\">\n\
                  <link rel=\"canonical\" href=\"{address}\">\n\
                  {home}\
-                 <meta property=\"og:site_name\" content=\"TOFA docs\">\n\
+                 <meta property=\"og:site_name\" content=\"{NAME}\">\n\
                  <meta property=\"og:title\" content=\"{title}\">\n\
                  <meta property=\"og:description\" content=\"{description}\">\n\
                  <meta property=\"og:url\" content=\"{address}\">\n\
-                 <meta property=\"og:image\" content=\"{PICTURE}"
+                 <meta property=\"og:image\" content=\"{PICTURE}\">"
             );
-            let built = put(
-                file,
-                &built,
-                "<meta name=\"description\" content=\"",
-                "\">",
-                &more,
-            )?;
+            let built = put(file, &built, "<meta name=\"description\"", ">", &more)?;
+            // The name of the book is on every page: as a title, search engines take it for theirs.
+            let menu = format!("<div class=\"menu-title\">{NAME}</div>");
+            let built = put(file, &built, "<h1 class=\"menu-title\">", "</h1>", &menu)?;
             fs::write(path, built)?;
         }
         sitemap.push_str(&format!("<url><loc>{address}</loc></url>\n"));
@@ -88,11 +87,11 @@ fn comment<'a>(name: &str, source: &'a str, what: &str) -> Result<&'a str> {
         .with_context(|| format!("{name}.md: it has to start with <!-- {what}: … -->"))
 }
 
-/// The page with something else between `start` and `end`.
+/// The page with something else in place of what goes from `start` to `end`.
 fn put(name: &str, built: &str, start: &str, end: &str, new: &str) -> Result<String> {
     if let Some((before, rest)) = built.split_once(start) {
         if let Some((_, after)) = rest.split_once(end) {
-            return Ok(format!("{before}{start}{new}{end}{after}"));
+            return Ok(format!("{before}{new}{after}"));
         }
     }
     bail!("{name}.html: mdBook has not written {start} as expected")

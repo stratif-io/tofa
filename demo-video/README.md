@@ -1,20 +1,23 @@
 # demo-video/
 
-The film of the [site](https://tofa.stratif.io/#film) and of the README, and the
-older demos, composed with [Remotion](https://www.remotion.dev).
+The [film](https://tofa.stratif.io/film) of the site and of the README, the pictures
+of the [guides](https://tofa.stratif.io/guides), and the older demos, composed with
+[Remotion](https://www.remotion.dev).
 
-| Composition   | Made from                                          | Gives                                                                                  |
-|---------------|----------------------------------------------------|----------------------------------------------------------------------------------------|
-| `Film`        | real recordings, in `src/film/takes` and `public/film` | `../landing/public/film/{tofa.mp4,tofa.webm,poster.webp}`, `../docs/readme/film*.webp` |
-| `ThreeFaces`  | the same recordings                                | `../docs/book/src/three-faces.webp`                                                    |
-| `ScanCamTour` | `public/scan-cam.mov`                              | `out/demo-scan-cam.{mp4,gif}`                                                          |
-| `MacAppDemo`  | `public/mac-app-raw.mov`                           | `out/demo-app.{mp4,gif}`                                                               |
+| Composition     | Made from                                              | Gives                                                                                   |
+|-----------------|--------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `Film`          | real recordings, in `src/film/takes` and `public/film` | `../landing/public/film/{tofa.mp4,tofa.webm,poster.webp}`, `../docs/readme/film*.webp`  |
+| `ThreeFaces`    | the same recordings                                    | `../docs/book/src/three-faces.webp`, `../landing/public/tofa-terminal-and-menu-bar.webp` |
+| `GuidePictures` | the same, and the accounts of the demo vault           | `../landing/public/guides/*.png`, one for each guide                                    |
+| `ScanCamTour`   | `public/scan-cam.mov`                                  | `out/demo-scan-cam.{mp4,gif}`                                                           |
+| `MacAppDemo`    | `public/mac-app-raw.mov`                               | `out/demo-app.{mp4,gif}`                                                                |
 
 ```bash
 npm install
 npm run studio        # look at any composition, and move in it
 npm run film          # the soundtrack, then out/film-master.mp4 (about a minute)
 npm run film:faces    # the picture of the documentation
+npm run film:guides   # the pictures of the guides, straight to the site (needs: brew install ffmpeg)
 npm run film:export   # every version that is shown (needs: brew install ffmpeg webp)
 ```
 
@@ -87,8 +90,9 @@ shows. The vault is the one that the site gives away
 (`../landing/public/demo-vault.enc`, `winkwink`). Your screen and your clipboard
 are left alone.
 
-After a change of length, say it to `../landing/src/lib/schema.ts` and to the
-captions, `../landing/public/film/tofa.en.vtt`: a test of the site checks both.
+After a change of length, or of a shot, say it to `../landing/src/lib/schema.ts`, to
+`../landing/src/lib/film.ts`, which tells the shots in words, and to the captions,
+`../landing/public/film/tofa.en.vtt`: a test of the site checks all three.
 
 ## The older demos
 

@@ -3,7 +3,9 @@ title: "Authy Desktop has ended: how to move your codes | TOFA"
 description: "Authy for Mac, Windows and Linux ended in March 2024, and has no export button. What can replace it, and how to move your accounts one at a time."
 heading: "Authy Desktop has ended. How to move your codes."
 answer: "Authy closed its apps for Mac, Windows and Linux on 19 March 2024, and the phone app has no export. So you move one site at a time: sign in with Authy, set two-factor up again, and scan the new QR code with the new app. If you have many accounts, European law also lets you ask Twilio for your keys."
+picture: "The command tofa scan reads the QR code of GitHub on the screen of the computer."
 order: 6
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

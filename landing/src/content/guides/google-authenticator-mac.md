@@ -3,7 +3,9 @@ title: "Google Authenticator on a Mac: what to do | TOFA"
 description: "Google makes no Authenticator for the Mac. How to have the same codes on your computer in a few minutes, while your phone keeps working."
 heading: "Google Authenticator on a Mac: there is none. Do this."
 answer: "Google makes Authenticator for Android, iPhone and iPad only. But your codes are not tied to it: transfer your accounts to an app that runs on your Mac, and both show the same six digits. It takes a few minutes, and your phone keeps working."
+picture: "The same code, 856 429, in the authenticator of a phone and in TOFA on a Mac."
 order: 1
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

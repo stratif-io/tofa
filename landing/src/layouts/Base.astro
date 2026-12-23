@@ -8,7 +8,8 @@ interface Props extends SeoProps {
 }
 const { jsonLd = [], ...seoProps } = Astro.props;
 const seo = resolveSeo(seoProps);
-const url = new URL(Astro.url.pathname, SITE.url).href.replace(/\/$/, '');
+const url = new URL(Astro.url.pathname.replace(/(?<=.)\/$/, ''), SITE.url).href; // Only the first page ends with a slash.
+const image = new URL(seo.image.src, SITE.url).href;
 
 // Umami analytics — self-hosted at analytics.stratif.io. Script and
 // /api/send are publicly bypassed in papa-data-infra's Caddy block.
@@ -23,27 +24,32 @@ const UMAMI_SRC = 'https://analytics.stratif.io/script.js';
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{seo.title}</title>
   <meta name="description" content={seo.description} />
-  {seo.index ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
+  <meta name="robots" content={seo.index ? 'max-image-preview:large' : 'noindex'} />
+  {seo.index && <link rel="canonical" href={url} />}
   <meta name="theme-color" content="#0a0a12" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="192x192" /><!-- Google reads no SVG. -->
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
   <!-- Open Graph -->
   <meta property="og:type" content={seo.type} />
   <meta property="og:url" content={url} />
   <meta property="og:title" content={seo.title} />
   <meta property="og:description" content={seo.description} />
-  <meta property="og:image" content={SITE.ogImage} />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image" content={image} />
+  <meta property="og:image:width" content={String(seo.image.width)} />
+  <meta property="og:image:height" content={String(seo.image.height)} />
+  <meta property="og:image:alt" content={seo.image.alt} />
   <meta property="og:site_name" content={SITE.name} />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content={seo.title} />
   <meta name="twitter:description" content={seo.description} />
-  <meta name="twitter:image" content={SITE.ogImage} />
+  <meta name="twitter:image" content={image} />
 
   <link rel="preload" href={text} as="font" type="font/woff2" crossorigin />
+  <slot name="head" />
 
   <!-- Before the first paint: where the countdown is, so that the field starts in the right place. -->
   <script is:inline>

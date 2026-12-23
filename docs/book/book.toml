@@ -1,5 +1,5 @@
 [book]
-title = "tofa"
+title = "TOFA docs"
 description = "Offline, encrypted 2FA — CLI documentation"
 authors = ["Carlo Abi Chahine"]
 language = "en"

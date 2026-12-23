@@ -10,6 +10,7 @@ const SOURCE: &str = "\
 const BUILT: &str = "\
 <title>tofa code - tofa</title>
 <meta name=\"description\" content=\"The book\">
+<h1 class=\"menu-title\">The book</h1>
 ";
 
 /// A book as mdBook leaves it: what each page was written from, and what became of it.
@@ -47,6 +48,7 @@ fn a_page_says_its_title_its_description_and_its_address() {
 <meta property=\"og:description\" content=\"Its digits, for a &quot;script&quot;.\">
 <meta property=\"og:url\" content=\"https://docs.tofa.stratif.io/reference/code.html\">
 <meta property=\"og:image\" content=\"https://tofa.stratif.io/og.png\">
+<div class=\"menu-title\">TOFA docs</div>
 "
     );
 }

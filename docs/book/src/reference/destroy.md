@@ -1,3 +1,6 @@
+<!-- title: tofa destroy: delete the vault for good -->
+<!-- description: Permanently delete the vault and the 2FA accounts that it holds, after a confirmation. There is no undo. -->
+
 # tofa destroy
 
 Permanently delete the vault file. **There is no undo.**

@@ -1,0 +1,39 @@
+---
+/** What the first screen says. `Hero` draws it twice; the second one is only a picture. */
+import Wink from './Wink';
+import Digits from './Digits.astro';
+import { formatStars, getStars, githubRepoUrl } from '../lib/github';
+
+const { double = false } = Astro.props as { double?: boolean };
+const Title = double ? 'p' : 'h1';
+const stars = formatStars(await getStars());
+const event = (name: string) => (double ? {} : { 'data-umami-event': name });
+const links = [
+  { label: 'Film', href: '#film' },
+  { label: 'Import', href: '#import' },
+  { label: 'Security', href: '#security' },
+  { label: 'Docs', href: 'https://docs.tofa.stratif.io/', always: true },
+  { label: stars ? `GitHub, ${stars} stars` : 'GitHub', href: githubRepoUrl, always: true },
+];
+---
+<div class="gauge-face flex min-h-svh flex-col justify-between gap-[clamp(1.125rem,3.4svh,2.5rem)] px-margin pt-4 pb-5">
+  <nav aria-label={double ? undefined : 'Main'} class="flex flex-wrap items-center gap-x-8 font-semibold max-sm:gap-x-5">
+    <a href="/" class="mr-auto flex items-center gap-2.5 text-heading leading-none"><Wink className="h-11 w-auto" />TOFA</a>
+    {links.map(({ label, href, always }) => (
+      <a href={href} class:list={['py-3 decoration-2 underline-offset-[0.35em] hover:underline', !always && 'max-md:hidden']} {...event(`link-topbar-${label.split(/\W/)[0].toLowerCase()}`)}>{label}</a>
+    ))}
+  </nav>
+  <Title class="-ml-[0.045em] text-display">Leave your phone<br />in your pocket.</Title>
+  <div class="flex flex-wrap items-end justify-between gap-x-16 gap-y-7">
+    <p class="max-w-[38em] text-lead font-medium">TOFA is an open-source authenticator for macOS and Linux terminals, and the Mac menu bar. Your 2FA codes stay offline, in one encrypted file.</p>
+    <div class="flex flex-wrap items-center gap-x-7 gap-y-3">
+      <a href="#install" class="button" {...event('cta-hero-install')}><span>Install TOFA</span></a>
+      <a href="#film" class="link py-3 text-lead font-bold" {...event('cta-hero-film')}>Watch the film</a>
+    </div>
+  </div>
+  <div class:list={['flex max-h-[27vw] flex-1 flex-col portrait:max-h-[125vw]', !double && 'text-(--now)']}>
+    <button type="button" data-copy aria-label={double ? undefined : 'Copy the current code'} class="grid w-full flex-1" {...event('cta-hero-copy')}><Digits fill /></button>
+    <p data-time class="mt-3 font-semibold">A code lives for thirty seconds.</p>
+    {!double && <p role="status" data-said class="sr-only"></p>}
+  </div>
+</div>

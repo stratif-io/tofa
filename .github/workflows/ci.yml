@@ -42,8 +42,10 @@ jobs:
         run: xvfb-run cargo test --locked -p tofa --test clipboard -- --ignored
       - name: The reference pages describe the commands as they are
         run: cargo run --locked -p xtask -- gen-docs --check
-      - name: The documentation builds
-        run: mdbook build docs/book
+      - name: The documentation builds, and each page says what it is
+        run: |
+          mdbook build docs/book
+          cargo run --locked -p xtask -- finish-docs
       - name: The crates build from what crates.io would receive
         run: cargo package --locked -p tofa-core -p tofa
 
@@ -148,7 +150,7 @@ jobs:
         with:
           args: -color
       - run: zizmor .github
-      - run: shellcheck scripts/*.sh scripts/pre-commit landing/scripts/*.sh
+      - run: shellcheck scripts/*.sh scripts/pre-commit
 
   changes:
     name: What changed

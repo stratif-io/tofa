@@ -1,0 +1,22 @@
+---
+/**
+ * The current code of the demo, in the big digits of the terminal. `lib/gauge.ts` keeps it current.
+ * `fill`: their cells grow taller or shorter to take the height that the screen has left.
+ */
+import { digits, HALF, ROWS, TALL } from '../lib/blocks';
+import { EXAMPLE } from '../lib/clock';
+import { ACCOUNTS } from '../lib/demo';
+import { totp } from '../lib/totp';
+
+const { class: className = '', fill = false } = Astro.props as { class?: string; fill?: boolean };
+const drawn = digits(totp(ACCOUNTS[0].secret, EXAMPLE.step));
+---
+<span data-digits class:list={['grid grid-cols-2', fill ? 'gap-x-[5.6vw] gap-y-[4vw] portrait:grid-cols-1' : 'gap-x-[7%]', className]}>
+  {[drawn.slice(0, 3), drawn.slice(3)].map((half) => (
+    <span class:list={['relative', fill && 'min-h-[15vw] portrait:min-h-[31vw]']}>
+      <svg viewBox={`0 0 ${HALF} ${ROWS * TALL}`} preserveAspectRatio={fill ? 'none' : undefined} shape-rendering="crispEdges" fill="currentColor" aria-hidden="true" class:list={['block size-full', fill && 'absolute inset-0']}>
+        {half.map((path) => <path d={path} />)}
+      </svg>
+    </span>
+  ))}
+</span>

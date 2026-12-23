@@ -1,31 +1,35 @@
 ---
+import FirstLaunch from './FirstLaunch';
 import Install from './Install';
-import { githubRepoUrl } from '../lib/github';
+import { dmgUrl, githubRepoUrl } from '../lib/github';
+
+const near = { rootMargin: '300px' };
+const next = [
+  { command: 'tofa init', text: 'Choose a passphrase.' },
+  { command: 'tofa scan', text: 'Show a QR code on your screen, and it is in.' },
+  { command: 'tofa code github', text: 'Your code. Or just tofa, for all of them.' },
+];
 ---
-<section id="install" class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-  <div class="mb-8">
-    <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
-      One line. <span class="italic font-medium text-brand">You're done.</span>
-    </h2>
+<section id="install" class="bg-violet px-margin py-section [--behind:var(--color-violet)]">
+  <h2 class="-ml-[0.04em] text-title" data-rise>Install it. It’s one line.</h2>
+  <div class="mt-12" data-rise><Install client:visible={near} /></div>
+  <ol class="mt-10 grid gap-x-10 gap-y-6 md:grid-cols-3" data-rise>
+    {next.map(({ command, text }) => (
+      <li>
+        <code class="text-lead font-bold">{command}</code>
+        <p class="mt-1">{text}</p>
+      </li>
+    ))}
+  </ol>
+  <div class="mt-24 flex flex-wrap items-end justify-between gap-x-16 gap-y-7" data-rise>
+    <div>
+      <h3 class="text-subtitle">Or the Mac app alone.</h3>
+      <p class="mt-4 max-w-[34em]">Drag it to Applications, then click Sir Wink in your menu bar. It keeps itself up to date.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-7 gap-y-3">
+      <a href={dmgUrl} class="button" data-umami-event="install-download-dmg"><span>Download for macOS</span></a>
+      <FirstLaunch client:visible={near} />
+    </div>
   </div>
-  <Install client:visible />
-  <p class="mt-5 text-xs text-text-subtle">
-    macOS: TOFA isn't notarized yet, so macOS refuses to open it the first time.
-    See the <a class="text-brand underline underline-offset-2" data-umami-event="link-install-unsigned-build" href="https://docs.tofa.stratif.io/security.html#unsigned-build">unsigned-build note</a> for the one-line fix.
-  </p>
-  <div class="mt-8 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-4">
-    <p class="text-sm text-text-muted">
-      If TOFA looks useful, <a class="text-text font-medium hover:text-brand underline underline-offset-4 decoration-border-strong hover:decoration-brand transition-colors" data-umami-event="cta-install-star" href={githubRepoUrl}>star the repo</a> — it's the easiest way to say thanks.
-    </p>
-    <a
-      href={githubRepoUrl}
-      data-umami-event="cta-install-star-button"
-      class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-tofa-md bg-surface border border-border text-text text-sm font-medium hover:border-brand transition-colors"
-    >
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-        <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
-      </svg>
-      Star on GitHub
-    </a>
-  </div>
+  <p class="mt-12 text-lead font-medium" data-rise>TOFA is free. If it saves you a trip to your phone, <a class="link font-bold" href={githubRepoUrl} data-umami-event="cta-install-star">give it a star on GitHub</a>.</p>
 </section>

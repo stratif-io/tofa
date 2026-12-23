@@ -34,6 +34,9 @@ cargo test
 cargo run -p xtask -- gen-docs      # after a change to a command or to an option
 ```
 
+A new page of the [docs](./docs/book/src) starts with two comments, its `title` and
+its `description`: search engines show them, and CI refuses a page without them.
+
 And for the app, on a Mac:
 
 ```bash

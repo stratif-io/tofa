@@ -1,4 +1,4 @@
-.PHONY: install build preview docker-build docker-run docker-stop og posters check test e2e lhci clean
+.PHONY: install build preview docker-build docker-run docker-stop og readme check test e2e lhci clean
 
 install:
 	npm ci
@@ -25,8 +25,8 @@ docker-stop:
 og:
 	npm run og
 
-posters:
-	npm run posters
+readme:
+	npm run readme
 
 check:
 	npm run check

@@ -161,9 +161,8 @@ const SPEC: TourSpec = {
       },
       {
         commands: [
-          { command: "brew tap stratif-io/tofa" },
-          { command: "brew install tofa", note: "CLI + TUI" },
-          { command: "brew install --cask tofa", note: "macOS app" },
+          { command: "brew install stratif-io/tofa/tofa", note: "CLI + TUI" },
+          { command: "brew install --cask stratif-io/tofa/tofa", note: "macOS app" },
         ],
       },
     ],

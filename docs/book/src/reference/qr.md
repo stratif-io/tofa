@@ -1,3 +1,6 @@
+<!-- title: tofa qr: show a 2FA account as a QR code in the terminal -->
+<!-- description: Print the QR code of a TOTP account in the terminal, save it as a PNG, or export every account as one QR code that Google Authenticator reads. -->
+
 # tofa qr
 
 Print a QR code for one account in the terminal, or export QRs for one or

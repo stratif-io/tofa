@@ -1,3 +1,6 @@
+<!-- title: tofa import: from Google Authenticator, Aegis, 2FAS… -->
+<!-- description: Import 2FA accounts from Google Authenticator, Aegis, andOTP, 2FAS, Bitwarden, Raivo, Ente Auth, KeePassXC and FreeOTP+, or from pictures of QR codes. -->
+
 # tofa import
 
 Import accounts from any file format other authenticators (and TOFA itself)

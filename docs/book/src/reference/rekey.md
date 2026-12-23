@@ -1,3 +1,6 @@
+<!-- title: tofa rekey: change the passphrase of the vault -->
+<!-- description: Change the passphrase that locks your 2FA secrets. The vault is replaced in one step, so the old one is intact if anything goes wrong. -->
+
 # tofa rekey
 
 Change the vault passphrase. Asks for the current passphrase, then the new

@@ -1,18 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
-import TopBar from '../components/TopBar.astro';
-import Footer from '../components/Footer.astro';
-import TofaWink from '../components/TofaWink.astro';
+import Wink from '../components/Wink';
+import { blocks, ROWS, TALL } from '../lib/blocks';
 ---
-<Base title="404 — TOFA" description="Page not found.">
-  <TopBar />
-  <main id="main" class="min-h-[60vh] flex items-center justify-center px-4">
-    <div class="text-center max-w-md">
-      <TofaWink size={120} />
-      <h1 class="mt-6 font-display font-bold text-3xl text-text">Page not found</h1>
-      <p class="mt-3 text-text-muted">Sir Wink looked everywhere. The page you wanted isn't here.</p>
-      <a href="/" class="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-tofa-md bg-brand text-on-brand font-mono text-sm">Take me home →</a>
+<Base title="Page not found | TOFA" description="This page does not exist." index={false}>
+  <main id="main" class="flex min-h-svh flex-col justify-between gap-12 bg-violet px-margin pt-5 pb-8 [--behind:var(--color-violet)]">
+    <a href="/" class="flex items-center gap-2.5 self-start text-heading leading-none"><Wink className="h-11 w-auto" />TOFA</a>
+    <div>
+      <h1 class="-ml-[0.04em] text-title">Page not found.</h1>
+      <p class="mt-6 text-lead font-medium">Sir Wink looked everywhere. This code has expired.</p>
+      <a href="/" class="button mt-8"><span>Take me home</span></a>
     </div>
+    <svg viewBox={`0 0 23 ${ROWS * TALL}`} shape-rendering="crispEdges" aria-hidden="true" class="block max-h-[45svh] w-full" preserveAspectRatio="xMinYMax meet"><path d={blocks('404')} fill="currentColor" /></svg>
   </main>
-  <Footer />
 </Base>

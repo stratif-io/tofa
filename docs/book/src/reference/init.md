@@ -1,3 +1,6 @@
+<!-- title: tofa init: create an encrypted vault for 2FA codes -->
+<!-- description: Create the vault that holds your TOTP secrets, locked with a passphrase that only you know. Run it once, before any other command. -->
+
 # tofa init
 
 Create a new encrypted vault. Run this once before any other command.

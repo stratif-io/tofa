@@ -1,29 +1,19 @@
-import { useState } from 'react';
+import { useCopy } from '@/lib/hooks';
 
-interface Props { value: string; label?: string; umamiEvent?: string }
+interface Props { value: string; umamiEvent?: string }
 
-export default function CopyButton({ value, label = 'Copy', umamiEvent }: Props) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard API can fail in insecure contexts — fail-quiet */
-    }
-  }
-
+/** As wide as its longer word, so nothing moves around it when it changes. */
+export default function CopyButton({ value, umamiEvent }: Props) {
+  const [copied, copy] = useCopy();
   return (
     <button
       type="button"
-      onClick={copy}
+      onClick={() => copy(value)}
       aria-label={`Copy: ${value}`}
       data-umami-event={umamiEvent}
-      className="font-mono text-[11px]/5 px-2 py-1 rounded-tofa-sm border border-border text-text-muted hover:text-text hover:border-border-strong transition-colors"
+      className="min-h-12 min-w-28 shrink-0 bg-violet px-5 font-sans text-lead font-bold text-ink transition-transform hover:-translate-y-0.5 active:translate-y-0"
     >
-      {copied ? '✓ copied' : label}
+      {copied ? 'Copied' : 'Copy'}
     </button>
   );
 }

@@ -1,7 +1,9 @@
 node_modules/
 out/
 
-# Source rush footage lives on the maintainer's desktop;
-# the README references the rendered outputs in ../docs/.
+# The footage of the older demos lives on the maintainer's desktop.
 public/*.mov
 public/*.mp4
+
+# The soundtrack is composed by scripts/film/sound.mjs.
+public/film/soundtrack.wav

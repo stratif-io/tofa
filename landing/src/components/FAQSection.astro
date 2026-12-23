@@ -1,12 +1,19 @@
 ---
-import FAQ from './FAQ';
 import faq from '../content/faq.json';
 ---
-<section id="faq" class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-  <div class="mb-8">
-    <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
-      Questions you'd <span class="italic font-medium text-brand">ask a friend.</span>
-    </h2>
+<section id="faq" class="bg-paper px-margin py-section">
+  <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[2fr_3fr]">
+    <h2 class="-ml-[0.04em] text-title lg:sticky lg:top-24 lg:self-start" data-rise>Before you ask.</h2>
+    <div class="grid gap-1" data-rise>
+      {faq.entries.map(({ q, a }, i) => (
+        <details class="group bg-ink/5 open:bg-violet hover:bg-violet/45 open:hover:bg-violet" open={i === 0}>
+          <summary class="flex min-h-16 cursor-pointer list-none items-center justify-between gap-6 px-5 py-4 text-lead leading-tight font-black tracking-[-0.025em] [&::-webkit-details-marker]:hidden" data-umami-event={`faq-open-${i + 1}`}>
+            {q}
+            <svg viewBox="0 0 14 14" class="size-4 shrink-0 transition-transform group-open:rotate-45" aria-hidden="true"><path d="M5.5 0h3v5.5H14v3H8.5V14h-3V8.5H0v-3h5.5Z" fill="currentColor" /></svg>
+          </summary>
+          <p class="max-w-[38em] px-5 pb-6">{a}</p>
+        </details>
+      ))}
+    </div>
   </div>
-  <FAQ entries={faq.entries} client:visible />
 </section>

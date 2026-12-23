@@ -4,9 +4,9 @@ version = "0.12.3"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-description = "Core library for tofa — encrypted TOTP vault"
+description = "The library behind the TOFA authenticator: an encrypted vault for TOTP secrets, and imports from other apps"
 repository = "https://github.com/stratif-io/tofa"
-homepage = "https://github.com/stratif-io/tofa"
+homepage = "https://tofa.stratif.io"
 keywords = ["totp", "otp", "vault", "encryption", "2fa"]
 categories = ["authentication", "cryptography"]
 

@@ -1,3 +1,6 @@
+<!-- title: TOFA security model: encryption, memory, network -->
+<!-- description: How TOFA protects your 2FA secrets with Argon2id and AES-256-GCM, what it does not protect them from, and how to check what you install. -->
+
 # Security model
 
 ## Threat model
@@ -114,3 +117,6 @@ The app lands in `target/release/bundle/macos/`.
 
 Please open a private security advisory at
 <https://github.com/stratif-io/tofa/security/advisories/new>.
+
+The problems found so far are [published](https://github.com/stratif-io/tofa/security/advisories)
+once they are fixed, with a way to know whether you were affected.

@@ -1,3 +1,6 @@
+<!-- title: tofa rename: change the name of a 2FA account -->
+<!-- description: Give an account of your TOFA vault another name. Its secret and its codes stay the same. -->
+
 # tofa rename
 
 Change the name of an account. Its id, its secret and its codes stay the same.

@@ -1,30 +1,26 @@
 ---
 import Base from '../layouts/Base.astro';
-import TopBar from '../components/TopBar.astro';
 import Hero from '../components/Hero.astro';
-import TrustStrip from '../components/TrustStrip.astro';
-import Pillars from '../components/Pillars.astro';
-import DemoSection from '../components/DemoSection.astro';
-import FeatureGrid from '../components/FeatureGrid.astro';
+import Film from '../components/Film.astro';
+import Faces from '../components/Faces.astro';
+import Scripts from '../components/Scripts.astro';
 import ImportCompat from '../components/ImportCompat.astro';
-import Compare from '../components/Compare.astro';
 import Security from '../components/Security.astro';
+import Compare from '../components/Compare.astro';
 import InstallSection from '../components/InstallSection.astro';
 import FAQSection from '../components/FAQSection.astro';
 import Footer from '../components/Footer.astro';
-import { softwareApplicationSchema, faqPageSchema, organizationSchema } from '../lib/schema';
+import { faqPageSchema, organizationSchema, softwareApplicationSchema, videoSchema, webSiteSchema } from '../lib/schema';
 ---
-<Base jsonLd={[softwareApplicationSchema, faqPageSchema, organizationSchema]}>
-  <TopBar />
+<Base jsonLd={[webSiteSchema, softwareApplicationSchema, videoSchema, faqPageSchema, organizationSchema]}>
+  <Hero />
   <main id="main">
-    <Hero />
-    <TrustStrip />
-    <Pillars />
-    <DemoSection />
-    <FeatureGrid />
+    <Film />
+    <Faces />
+    <Scripts />
     <ImportCompat />
-    <Compare />
     <Security />
+    <Compare />
     <InstallSection />
     <FAQSection />
   </main>

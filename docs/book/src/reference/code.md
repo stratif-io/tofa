@@ -1,3 +1,6 @@
+<!-- title: tofa code: print a 2FA code from the command line -->
+<!-- description: Print the current TOTP code of an account, copy it with --copy, give bare digits to a script with --raw, or follow it live with --watch. -->
+
 # tofa code
 
 Print the current code of an account. Give its name, or enough of it to tell it apart.

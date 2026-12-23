@@ -1,212 +1,143 @@
-<div align="center">
-  <img src="tofa-app/src-tauri/icons/128x128@2x.png" width="96" alt="TOFA" />
-  <h1>TOFA</h1>
-  <p><strong>The 2FA app that lives in your terminal — and your menu bar.</strong></p>
-  <p>Import your phone's authenticator once. Stay in flow.</p>
+<a href="https://tofa.stratif.io">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/header-still.svg">
+    <img src="docs/readme/header.svg" alt="Leave your phone in your pocket." width="100%">
+  </picture>
+</a>
 
-  [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-  [![crates.io](https://img.shields.io/crates/v/tofa.svg)](https://crates.io/crates/tofa)
-  [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
-  [![Platform](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux-lightgrey.svg)](#)
-  [![Tauri](https://img.shields.io/badge/tauri-v2-purple.svg)](https://tauri.app)
-  [![Website](https://img.shields.io/badge/website-tofa.stratif.io-7559b8.svg)](https://tofa.stratif.io)
-  [![Docs](https://img.shields.io/badge/docs-live-blue.svg)](https://docs.tofa.stratif.io/)
+# TOFA
 
-  <p>
-    <a href="https://tofa.stratif.io">Website</a> ·
-    <a href="https://docs.tofa.stratif.io/">Docs</a> ·
-    <a href="#quick-start">Install</a> ·
-    <a href="https://github.com/stratif-io/tofa/releases">Releases</a> ·
-    <a href="https://github.com/stratif-io/tofa/discussions">Discussions</a>
-  </p>
-</div>
-
----
-
-<div align="center">
-  <img src="docs/hero-tui.png" alt="TOFA TUI showing 21 accounts with live OTP codes" height="460" />
-  &nbsp;
-  <img src="docs/hero-app.png" alt="TOFA macOS menu bar app showing the same accounts" height="460" />
-  <p><em>Same vault. Terminal or menu bar. <strong>One passphrase away from every code.</strong></em></p>
-</div>
-
-<details>
-  <summary>📺 <strong>Watch the full tour</strong> — fullscreen view, secret reveal, in-terminal QR, file-picker import, QR export, and CLI commands (~30 s)</summary>
-  <br>
-  <div align="center">
-    <img src="docs/demo-tour.gif" alt="TOFA feature tour" width="780" />
-  </div>
-</details>
-
-<details>
-  <summary>📷 <strong>Scan from screen or webcam</strong> — <code>tofa scan</code> grabs every QR on every display, <code>tofa cam</code> opens your laptop webcam (~37 s)</summary>
-  <br>
-  <div align="center">
-    <img src="docs/demo-scan-cam.gif" alt="tofa scan and tofa cam demo" width="780" />
-  </div>
-</details>
-
-<a id="quick-start"></a>
-
-## ⚡ Quick Start
-
-### CLI + TUI (macOS, Linux)
+An open-source authenticator for **your terminal** and **your Mac's menu bar**.
+Your 2FA codes stay in one encrypted file on your machine: no phone, no account, no cloud.
 
 ```bash
-# Shell installer (macOS or Linux — no Rust required)
 curl -fsSL https://tofa.stratif.io/install.sh | sh
-
-# Homebrew (macOS or Linux)
-brew tap stratif-io/tofa
-brew install tofa
-
-# Cargo (any platform with Rust)
-cargo install tofa
-
-tofa          # open the TUI
-tofa --help   # CLI reference
 ```
 
-### macOS menu bar app
+For macOS and Linux. Also with [Homebrew, Cargo, or as a Mac app](#install).
+
+**[Website](https://tofa.stratif.io)** · **[Docs](https://docs.tofa.stratif.io/)** · **[Releases](https://github.com/stratif-io/tofa/releases)** · **[Discussions](https://github.com/stratif-io/tofa/discussions)**
+
+## Scan it once, keep it forever
+
+<a href="https://tofa.stratif.io/#film">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/film-still.webp">
+    <img src="docs/readme/film.webp" alt="The film of TOFA: the computer reads the QR code of a site, its vault keeps the account, and the code is there when a site asks for it" width="100%">
+  </picture>
+</a>
+
+*All of TOFA, in half a minute. [Watch it with sound](https://tofa.stratif.io/#film).*
 
 ```bash
-brew tap stratif-io/tofa
-brew install --cask tofa
+tofa init                 # once: makes your vault, one encrypted file
+tofa scan                 # a site shows a QR code: reads it on your screen, and keeps it
+tofa code github --copy   # a site asks for a code: copies it, ready to paste
 ```
 
-<div align="center">
-  <img src="docs/demo-app.gif" alt="TOFA macOS menu bar app demo" width="640" />
-  <p><em>Same vault as the CLI — menu-bar UI alongside the terminal.</em></p>
-</div>
+## Three ways to take a code
 
-> **First launch:** TOFA isn't notarized yet, so macOS refuses to open it.
-> After install, run once:
+| In your shell | In a full-screen terminal | In your Mac's menu bar |
+| --- | --- | --- |
+| **`tofa code github --copy`** | **`tofa`** | **Click Sir Wink** |
+| Prints a code, or copies it. A piece of the name is enough. | All your accounts and the time they have left. `/` finds one, `y` copies it, `space` shows it in big digits. | Type three letters, click the code. It locks itself when you leave. |
+
+All three read the same file. And a script never has to show the code at all:
+
+```bash
+aws sts get-session-token \
+  --serial-number $MFA_DEVICE \
+  --token-code $(tofa code aws --raw)
+```
+
+TOFA asks for your passphrase, and only the six digits go to AWS. It works with [aws-vault, RubyGems and others](https://docs.tofa.stratif.io/recipes/scripting.html) too.
+
+## Install
+
+**The command**, for macOS and Linux:
+
+```bash
+curl -fsSL https://tofa.stratif.io/install.sh | sh
+```
+
+Or with Homebrew, which asks you to trust it first:
+
+```bash
+brew install stratif-io/tofa/tofa
+```
+
+Or with Cargo (`cargo binstall tofa` works too, and has nothing to compile):
+
+```bash
+cargo install tofa
+```
+
+**The Mac app** is [a download away](https://github.com/stratif-io/tofa/releases/latest/download/Tofa.dmg), and keeps itself up to date. Or with Homebrew:
+
+```bash
+brew install --cask stratif-io/tofa/tofa
+```
+
+> [!NOTE]
+> **macOS stops the app the first time**, because Apple has not notarized it yet ([why](https://docs.tofa.stratif.io/security.html#unsigned-build)). Run this once:
+>
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/Tofa.app
 > ```
-> Or open it, dismiss the warning, then click **Open Anyway** in **System
-> Settings → Privacy & Security**.
-> See [why](https://docs.tofa.stratif.io/security.html#unsigned-build).
+>
+> Or open TOFA, dismiss the warning, then click **Open Anyway** in **System Settings → Privacy & Security**.
 
-## 🔑 Why TOFA
+## Bring your accounts
 
-- **Phone stays in your pocket.** Import your authenticator once and add new
-  TOTPs from your computer. Your phone keeps working — TOFA is additive, not
-  a replacement.
-- **Offline by design.** No account, no cloud sync, no telemetry. Your secrets
-  live in a single AES-256-GCM file unlocked by your passphrase.
-- **Three faces, one vault.** A `tofa` CLI for scripts, a Ratatui TUI with
-  click-to-copy codes, and a macOS menu bar app. All read the same vault.
+Export from the app you use today, then give the file to TOFA. Your phone keeps working: both show the same codes.
 
-## ✨ Features
+```bash
+tofa import transfer.png
+```
 
-**Get codes in**
+| Your app | What it gives you |
+| --- | --- |
+| **Google Authenticator** | The QR code of “Transfer accounts” |
+| **Aegis**, **andOTP**, **2FAS**, **Bitwarden** | JSON export, without a password |
+| **Raivo OTP** | JSON or ZIP export |
+| **Ente Auth** | Plain-text export |
+| **KeePassXC** | CSV export |
+| **FreeOTP+** | JSON export, or a list of links |
+| **Anything with a QR code** | `tofa scan` reads your screens, `tofa cam` your camera, `tofa add --qr` a picture |
 
-- **Click any TUI row to copy.** No memorizing names, no typing. The TUI also shows live countdown bars per code.
-- **Import otpauth URIs.** Paste one `otpauth://totp/…` URI, or a list with one per line, in the app or in the TUI. Or run `tofa add --uri`.
-- **Import QR images.** Open a PNG/JPG in the app, drop it on the TUI, or run `tofa add --qr screenshot.png`.
-- **Scan your screens.** `tofa scan` captures every connected display and imports every QR code it finds — handy for multi-account migration QRs and printout grids (CLI only).
-- **Import from 9 authenticators.** Aegis, andOTP, 2FAS, Bitwarden, Raivo, Ente, KeePassXC, FreeOTP, and Google Authenticator's migration QR — all parsed directly from their export formats.
+**1Password** and **Apple Passwords** are next. **Authy** has no export button, but [there is a way out](https://tofa.stratif.io/guides/export-authy). **Microsoft Authenticator** only saves to its own cloud: set those accounts up again. [Ask for another app](https://github.com/stratif-io/tofa/issues/new).
 
-**Use TOFA day-to-day**
+## Your vault
 
-- **Export to QR.** Re-encode any account or your whole vault as scannable QR codes — a single migration QR, one PNG per account (`tofa qr --all --multi`), or the app's **Save all** zip with a printable `print.html` one-pager.
-- **Encrypted vault.** AES-256-GCM with an Argon2id-derived key. Locks itself after 10 minutes unused, or the delay you choose, or on demand.
-- **Scriptable.** `tofa code github --copy` puts the code on your clipboard, on macOS and on Linux. `TOFA_PASSPHRASE` env var unlocks the vault for CI/automation.
-- **macOS app that updates in place.** Looks for a new release on launch and every 24 h, and installs it, signed, when you say so. No reinstall, no second trip through Gatekeeper.
-- **Open source, MIT.** No account, no telemetry, no cloud. Audit the crypto in `tofa-core`.
+- **Encrypted.** AES-256-GCM, with a key that Argon2id makes from your passphrase. The passphrase never touches the disk.
+- **Local.** One file: `~/Library/Application Support/tofa/vault.enc` on macOS, `~/.config/tofa/vault.enc` on Linux. The `tofa` command never opens a connection. The Mac app only asks GitHub for new versions, and you can turn that off.
+- **Locked.** After ten minutes unused, or the delay you choose.
+- **Yours alone.** Nobody can recover it if you lose the file or the passphrase. Keep a copy: sync the file, run `tofa export`, print the codes with `tofa qr`, or click **Save all** in the app.
 
-## 📥 Migrate from your phone
+The [security model](https://docs.tofa.stratif.io/security.html) says what this protects you from, and what it does not.
 
-TOFA's job is to be *the last 2FA migration you do for a while*. Pull every
-account from your existing authenticator into your TOFA vault once, then add
-new ones from your computer.
+## Next to the others
 
-| Source                            | How                                | Status                            |
-|-----------------------------------|------------------------------------|-----------------------------------|
-| **Aegis** (Android, FOSS)         | JSON export                        | ✓ direct                          |
-| **andOTP** (Android, FOSS)        | JSON export                        | ✓ direct                          |
-| **2FAS** (iOS / Android)          | JSON backup                        | ✓ direct                          |
-| **Google Authenticator**          | Multi-account migration QR         | ✓ direct                          |
-| **Bitwarden**                     | JSON export                        | ✓ direct                          |
-| **Raivo OTP** (iOS)               | JSON / ZIP export                  | ✓ direct                          |
-| **Ente Auth**                     | Plain-text export                  | ✓ direct                          |
-| **KeePassXC**                     | CSV export                         | ✓ direct                          |
-| **FreeOTP / FreeOTP+**            | TXT URI export                     | ✓ direct                          |
-| Any app with **QR display**       | Screenshot or camera               | ✓ via `tofa add --qr` or the app  |
-| **1Password**                     | TOTP fields export                 | ⏳ Coming soon                     |
-| **Apple Passwords**               | CSV export (macOS 15+)             | ⏳ Coming soon                     |
-| **Authy**                         | No user-facing export              | ✗ Not possible                    |
-| **Microsoft Authenticator**       | Cloud-only backup, no plain export | ✗ Not possible                    |
+| | TOFA | Ente Auth | KeePassXC | 1Password | Aegis | Google | Authy |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Codes in a full-screen terminal | ✅ | | | | | | |
+| Codes from a command | ✅ | ✅ | ✅ | ✅ | | | |
+| Reads the QR codes on your screen | ✅ | | | ✅ | | | |
+| App for your computer | ✅ | ✅ | ✅ | ✅ | | | |
+| Works without an account | ✅ | ✅ | ✅ | | ✅ | ✅ | |
+| Open source | ✅ | ✅ | ✅ | | ✅ | | |
+| Gives you your secrets back | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| App for your phone | | ✅ | | ✅ | ✅ | ✅ | ✅ |
+| Syncs by itself | | ✅ | | ✅ | | ✅ | ✅ |
 
-> **Per-vendor migration guides** — with screenshots and step-by-step import —
-> are coming to the [docs site](https://docs.tofa.stratif.io/). Want a
-> vendor prioritized?
-> [Open an issue](https://github.com/stratif-io/tofa/issues/new).
+What each app says it does in December 2026. TOFA has no phone app and no sync: it is one file on your computer, next to the phone that you already have. Something wrong? [Open a pull request](https://github.com/stratif-io/tofa/pulls).
 
-## 📊 How TOFA compares
+In more detail: [authenticators for the Mac](https://tofa.stratif.io/guides/mac-authenticator-apps), [codes on the command line](https://tofa.stratif.io/guides/totp-cli), and [which apps give you your codes back](https://tofa.stratif.io/guides/export-2fa-codes).
 
-|                                 | TOFA | Authy | Google Auth | Microsoft Auth | 1Password | Aegis |
-|---------------------------------|:----:|:-----:|:-----------:|:--------------:|:---------:|:-----:|
-| Open source                     |  ✓   |   ✗   |     ✗       |       ✗        |    ✗      |  ✓    |
-| Works without an account        |  ✓   |   ✗   |     ✓       |       ✗        |    ✗      |  ✓    |
-| Encrypted local vault           |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✓    |
-| Native CLI                      |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✗    |
-| Native TUI                      |  ✓   |   ✗   |     ✗       |       ✗        |    ✗      |  ✗    |
-| Desktop app (no phone needed)   |  ✓   |   ✗   |     ✗       |       ✗        |    ✓      |  ✗    |
-| No telemetry                    |  ✓   |   ✗   |     ✗       |       ✗        |    ✗      |  ✓    |
-| Import otpauth URI / QR         |  ✓   |   ✗   |     ✓       |       ✗        |    ✓      |  ✓    |
-| Export your secrets             |  ✓   |   ✗   |     ✓       |       ✗        |    ✓      |  ✓    |
+## Contributing
 
-> Comparison reflects published behavior as of 2026. Corrections welcome —
-> open a [PR](https://github.com/stratif-io/tofa/pulls).
+Bug reports, requests for another app and pull requests are welcome: start with [CONTRIBUTING.md](./CONTRIBUTING.md), or open a [discussion](https://github.com/stratif-io/tofa/discussions). If TOFA saves you a trip to your phone, a star helps others find it.
 
-## 🔒 Your vault, your responsibility
+Not to be confused with OpenTofu, Tofu Authenticator, or the npm package `@ribaunt/tofa`: this TOFA is on [tofa.stratif.io](https://tofa.stratif.io), and not on npm.
 
-TOFA stores everything in a single file, encrypted with **AES-256-GCM** under a
-key derived from your passphrase via **Argon2id**. By default it is
-`~/Library/Application Support/tofa/vault.enc` on macOS and
-`~/.config/tofa/vault.enc` on Linux. The passphrase never touches disk: it stays
-in memory while the vault is open, and is erased when it locks.
-
-**No cloud means no recovery.** If you lose the file, no one can restore it.
-If you forget the passphrase, no one can decrypt it. There is no "forgot
-password" link, and that's the point.
-
-**Back up the vault yourself.** A few patterns that work:
-
-- Drop the file in **iCloud Drive**, **Dropbox**, or any folder your OS syncs
-- Run `tofa export` and stash the JSON in a password manager
-- Use `tofa qr <name>` to print a paper backup of any single account
-- Click **Save all** in the macOS app for a zip with one QR PNG per account plus a printable `print.html` one-pager
-
-See the [security model](https://docs.tofa.stratif.io/security.html) for
-the full threat model and crypto choices.
-
-## 🤝 Contributing
-
-Bug reports, vendor migration requests, and PRs are all welcome. Start with
-[CONTRIBUTING.md](./CONTRIBUTING.md) or open a
-[discussion](https://github.com/stratif-io/tofa/discussions).
-
-If TOFA saved you a phone-grab today, a ⭐ on GitHub helps others find it.
-
-## ⭐ Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=stratif-io/tofa&type=Date)](https://star-history.com/#stratif-io/tofa&Date)
-
-## 🛠️ Built with
-
-[Rust](https://www.rust-lang.org) ·
-[Tauri v2](https://tauri.app) ·
-[Ratatui](https://ratatui.rs) ·
-[Clap](https://github.com/clap-rs/clap) ·
-[totp-rs](https://github.com/constantoine/totp-rs) ·
-[Argon2](https://github.com/RustCrypto/password-hashes) ·
-[AES-GCM](https://github.com/RustCrypto/AEADs) ·
-[rqrr](https://github.com/WanzenBug/rqrr) ·
-[arboard](https://github.com/1Password/arboard)
-
-## License
-
-[MIT](./LICENSE) © Carlo Abi Chahine
+Built with [Rust](https://www.rust-lang.org), [Ratatui](https://ratatui.rs) and [Tauri](https://tauri.app), on the cryptography of [RustCrypto](https://github.com/RustCrypto). [MIT](./LICENSE) © Carlo Abi Chahine

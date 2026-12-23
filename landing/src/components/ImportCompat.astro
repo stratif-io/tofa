@@ -1,90 +1,58 @@
 ---
-const supported = [
-  { name: 'Aegis',              how: 'JSON export' },
-  { name: 'andOTP',             how: 'JSON export' },
-  { name: '2FAS',               how: 'JSON backup' },
-  { name: 'Google Authenticator', how: 'Multi-account migration QR' },
-  { name: 'Bitwarden',          how: 'JSON export' },
-  { name: 'Raivo OTP',          how: 'JSON / ZIP export' },
-  { name: 'Ente Auth',          how: 'Plain-text export' },
-  { name: 'KeePassXC',          how: 'CSV export' },
-  { name: 'FreeOTP / FreeOTP+', how: 'TXT URI export' },
-];
-const upcoming = [
-  { name: '1Password',          how: 'TOTP fields export' },
-  { name: 'Apple Passwords',    how: 'CSV export (macOS 15+)' },
-];
-const impossible = [
-  { name: 'Authy',                    how: 'No user-facing export' },
-  { name: 'Microsoft Authenticator',  how: 'Cloud-only backup, no plain export' },
+import { encode } from 'uqr';
+import Digits from './Digits.astro';
+import { toPath } from '../lib/blocks';
+import { ACCOUNTS } from '../lib/demo';
+
+const uri = `otpauth://totp/TOFA:demo?secret=${ACCOUNTS[0].secret}&issuer=TOFA`;
+const qr = encode(uri, { ecc: 'M', border: 0 });
+const apps = [
+  { name: 'Google Authenticator', gives: 'The QR code of “Transfer accounts”', command: 'tofa import transfer.png' },
+  { name: 'Aegis', gives: 'JSON export', command: 'tofa import aegis.json' },
+  { name: '2FAS', gives: 'JSON backup', command: 'tofa import backup.2fas' },
+  { name: 'Bitwarden', gives: 'JSON export', command: 'tofa import bitwarden.json' },
+  { name: 'Ente Auth', gives: 'Plain-text export', command: 'tofa import ente.txt' },
+  { name: 'KeePassXC', gives: 'CSV export', command: 'tofa import keepassxc.csv' },
+  { name: 'Raivo OTP', gives: 'JSON or ZIP export', command: 'tofa import raivo.zip' },
+  { name: 'andOTP', gives: 'JSON export', command: 'tofa import andotp.json' },
+  { name: 'FreeOTP+', gives: 'JSON export or list of links', command: 'tofa import freeotp.json' },
+  { name: 'Anything with a QR code', gives: 'On your screen, or in front of your camera', command: 'tofa scan, tofa cam' },
 ];
 ---
-<section id="import" class="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-  <div class="max-w-2xl mb-10">
-    <h2 class="font-display font-bold tracking-tight text-3xl sm:text-4xl text-text">
-      The last 2FA migration you'll <span class="italic font-medium text-brand">do for a while.</span>
-    </h2>
-    <p class="mt-3 text-text-muted">
-      Pull every account from your existing authenticator into your TOFA vault once. Add new ones from your computer.
-    </p>
+<section id="import" class="bg-violet px-margin py-section">
+  <div class="grid items-end gap-x-[clamp(2rem,5vw,5rem)] gap-y-12 lg:grid-cols-2">
+    {/* Whoever reads this on a phone cannot scan it, but can tap it. */}
+    <a href={uri} aria-label="Add the demo account to your authenticator" class="block w-full max-w-[40rem] pointer-fine:pointer-events-none" data-rise data-umami-event="demo-qr-tap">
+      <svg viewBox={`0 0 ${qr.size} ${qr.size}`} shape-rendering="crispEdges" role="img" aria-label="QR code of the demo account of this page" class="block w-full">
+        <path d={toPath(qr.size, qr.size, (x, y) => qr.data[y][x])} fill="currentColor" />
+      </svg>
+    </a>
+    <div data-rise>
+      <h2 class="-ml-[0.04em] text-title">Your phone agrees.</h2>
+      <p class="mt-8 max-w-[29em] text-lead font-medium"><span class="pointer-coarse:hidden">Scan this with the authenticator on your phone:</span><span class="pointer-fine:hidden">Tap this, and open it with your authenticator:</span> it shows the same six digits as this page. They are ordinary codes, so yours can come over to TOFA, and leave it whenever you like.</p>
+      <Digits class="mt-10 max-w-[36rem]" />
+    </div>
   </div>
 
-  <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 mb-8">
-    {supported.map((s) => (
-      <div class="rounded-tofa-md bg-surface border border-border px-3 py-3 text-center text-xs text-text-muted">
-        <span class="block font-mono text-text">{s.name}</span>
-      </div>
-    ))}
-  </div>
-
-  <div class="overflow-x-auto rounded-tofa-lg border border-border">
-    <table class="w-full text-sm">
-      <thead>
-        <tr class="text-left font-mono text-[11px]/5 uppercase tracking-widest text-text-subtle bg-bg-elevated">
-          <th scope="col" class="py-3 px-4">Source</th>
-          <th scope="col" class="py-3 px-4">How</th>
-          <th scope="col" class="py-3 px-4">Status</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-border">
-        {supported.map((row) => (
-          <tr>
-            <td class="py-2.5 px-4 text-text font-medium">{row.name}</td>
-            <td class="py-2.5 px-4 text-text-muted">{row.how}</td>
-            <td class="py-2.5 px-4">
-              <span class="inline-flex items-center gap-1.5 font-mono text-xs text-success" aria-label="supported">
-                <span class="w-1.5 h-1.5 rounded-full bg-success"></span>direct
-              </span>
-            </td>
-          </tr>
-        ))}
-        {upcoming.map((row) => (
-          <tr>
-            <td class="py-2.5 px-4 text-text font-medium">{row.name}</td>
-            <td class="py-2.5 px-4 text-text-muted">{row.how}</td>
-            <td class="py-2.5 px-4">
-              <span class="inline-flex items-center gap-1.5 font-mono text-xs text-warning" aria-label="coming soon">
-                <span class="w-1.5 h-1.5 rounded-full bg-warning"></span>coming soon
-              </span>
-            </td>
-          </tr>
-        ))}
-        {impossible.map((row) => (
-          <tr>
-            <td class="py-2.5 px-4 text-text font-medium">{row.name}</td>
-            <td class="py-2.5 px-4 text-text-muted">{row.how}</td>
-            <td class="py-2.5 px-4">
-              <span class="inline-flex items-center gap-1.5 font-mono text-xs text-danger" aria-label="not possible">
-                <span class="w-1.5 h-1.5 rounded-full bg-danger"></span>not possible
-              </span>
-            </td>
+  <div class="mt-section grid gap-x-16 gap-y-8 lg:grid-cols-[1fr_2fr]">
+    <div data-rise>
+      <h2 class="text-subtitle">Bring yours over.</h2>
+      <p class="mt-5 max-w-[27em]">Export from your app, without a password, then delete the file once it is in.</p>
+      <p class="mt-4 max-w-[27em]">1Password and Apple Passwords are next. Authy has no export button, but <a class="link" href="/guides/export-authy" data-umami-event="link-guide-authy">there is a way out</a>. Microsoft Authenticator only saves to its own cloud: set those accounts up again.</p>
+      <p class="mt-4"><a class="link font-bold" href="/guides/export-google-authenticator" data-umami-event="link-guide-google">Google Authenticator, step by step</a></p>
+      <p class="mt-2"><a class="link font-bold" href="https://github.com/stratif-io/tofa/issues/new" data-umami-event="link-import-issue">Ask for another app</a></p>
+    </div>
+    <table class="w-full text-left max-sm:block" data-rise>
+      <thead class="max-sm:sr-only"><tr><th scope="col" class="pb-3 font-medium">Your app</th><th scope="col" class="pb-3 font-medium">What it gives you</th><th scope="col" class="pb-3 font-medium">What you type</th></tr></thead>
+      <tbody class="max-sm:grid max-sm:gap-5">
+        {apps.map(({ name, gives, command }) => (
+          <tr class="align-baseline max-sm:block">
+            <th scope="row" class="py-2 pr-6 text-lead leading-tight font-black tracking-[-0.03em] max-sm:block max-sm:p-0">{name}</th>
+            <td class="py-2 pr-6 max-sm:block max-sm:p-0">{gives}</td>
+            <td class="py-2 max-sm:block max-sm:p-0"><code class="text-base font-bold whitespace-nowrap">{command}</code></td>
           </tr>
         ))}
       </tbody>
     </table>
   </div>
-  <p class="mt-4 text-xs text-text-subtle">
-    Per-vendor migration guides on <a href="https://docs.tofa.stratif.io/" data-umami-event="link-import-docs" class="text-brand underline underline-offset-2">docs.tofa.stratif.io</a>.
-    Want a vendor prioritized? <a href="https://github.com/stratif-io/tofa/issues/new" data-umami-event="link-import-issue" class="text-brand underline underline-offset-2">Open an issue</a>.
-  </p>
 </section>

@@ -19,6 +19,9 @@ Merging a change to `landing/**` into `main` puts it online.
 4. Asks the server to put this version online. It starts next to the one that is
    online, and replaces it only when it works: visitors notice nothing.
 5. Fetches `https://tofa.stratif.io/`, as a visitor does.
+6. Gives the addresses of the pages to [IndexNow](https://www.indexnow.org), which
+   Bing and others read. Its key is a file in `public/`, and not a secret: it only
+   proves that we own the site. If this step fails, the site is online all the same.
 
 How the container runs on the server (Compose file, network, Caddy) is described
 in `papa-data-infra`: `server/apps/tofa.yaml`, and "Applications" in its README.
@@ -70,12 +73,22 @@ into Caddy with public bypasses on `/script.js` and `/api/send`).
 
 | Event | Where |
 |---|---|
-| `cta-hero-install`, `cta-hero-demos` | Hero CTAs |
-| `link-topbar-github`, `link-footer-{docs,install,releases,github,discussions,contribute,license}` | nav + footer |
-| `install-tab-{macos,linux,cargo,source}` · `install-copy-{macos,linux,cargo,source}` | Install section |
-| `demo-{tour,scan-cam,app}` | Demo gallery clicks |
-| `faq-open-{1..9}` | FAQ accordion items |
-| `link-security-threat-model`, `link-import-docs`, `link-import-issue`, `link-install-unsigned-build` | inline prose links |
+| `link-topbar-{film,import,security,docs,github}` | top bar |
+| `cta-hero-install`, `cta-hero-film`, `cta-hero-copy` | first screen: its two buttons, and a click on the code |
+| `cta-bar-install` | the bar that follows the visitor, and the one of the guides |
+| `film-play` | "Play with sound" |
+| `demo-shell` | a command was run in the shell |
+| `demo-tui-{view,find,hide,copy}` | a key was used in the full-screen terminal |
+| `demo-app-{open,copy}` | the Mac app |
+| `demo-vault-{unlock,download}` | the vault |
+| `demo-qr-tap` | the QR code, on a phone |
+| `install-tab-{shell,macos,cargo,source}` · `install-copy-{shell,macos,cargo,source,quarantine}` · `install-download-dmg` · `install-dmg-notarized-info` | Install section |
+| `faq-open-{1..11}` | FAQ |
+| `cta-install-star`, `link-footer-{docs,guides,releases,github,discussions,contribute,license,stratif}` | end of the page |
+| `link-guide-{aws,google,authy,mac-apps,totp-cli}` | links to a guide, on the first page |
+| `guide-install-copy` | the command to install, at the end of a guide |
+| `link-scripts-docs`, `link-import-issue`, `link-security-{threat-model,deny}`, `link-compare-pr`, `link-install-unsigned-build` | links in the text |
+| `easter-egg-wink` | Sir Wink, at the bottom |
 
 ## Running the image locally
 
@@ -116,6 +129,7 @@ After the workflow completes:
 ```bash
 curl -sI https://tofa.stratif.io/ | head
 curl -sI https://tofa.stratif.io/og.png | head
+curl -sI https://tofa.stratif.io/film/tofa.mp4 | head
 curl -s  https://tofa.stratif.io/sitemap-index.xml | head -5
 curl -s  https://tofa.stratif.io/robots.txt
 ```

@@ -1,0 +1,28 @@
+---
+import MenuBar from './MenuBar';
+import Shell from './Shell';
+import Tui from './Tui';
+
+const near = { rootMargin: '300px' };
+---
+<section id="faces" class="bg-paper px-margin py-section">
+  <h2 class="-ml-[0.04em] text-title" data-rise>Same code. Same second.</h2>
+  <p class="mt-8 max-w-[33em] text-lead font-medium" data-rise>Three ways in, one encrypted file. These work: type in the shell, press the keys, click a code.</p>
+  <div class="mt-14 grid grid-cols-1 gap-x-8 gap-y-16 lg:grid-cols-2">
+    <div class="lg:col-span-2" data-rise>
+      <Shell client:visible={near} />
+      <h3 class="mt-5 text-heading">In your shell</h3>
+      <p class="mt-2 max-w-[34em]">One command prints the code, or copies it. A piece of the name is enough.</p>
+    </div>
+    <div class="flex flex-col" data-rise>
+      <div class="flex-1"><Tui client:visible={near} /></div>
+      <h3 class="mt-5 text-heading">In a full-screen terminal</h3>
+      <p class="mt-2 max-w-[34em]">All your accounts, driven from the keyboard. It scans QR codes too, on your screens or with your camera.</p>
+    </div>
+    <div class="flex flex-col" data-rise style="--rank: 1">
+      <div class="flex-1"><MenuBar client:visible={near} /></div>
+      <h3 class="mt-5 text-heading">In your Mac’s menu bar</h3>
+      <p class="mt-2 max-w-[34em]">Click Sir Wink, type three letters, click the code. It locks itself when you leave.</p>
+    </div>
+  </div>
+</section>

@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "lhci": "lhci autorun",
+    "icons": "node scripts/build-icons.mjs",
     "og": "node scripts/build-og.mjs",
     "readme": "node scripts/build-readme.mjs"
   },

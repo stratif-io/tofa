@@ -20,14 +20,14 @@ For macOS and Linux. Also with [Homebrew, Cargo, or as a Mac app](#install).
 
 ## Scan it once, keep it forever
 
-<a href="https://tofa.stratif.io/#film">
+<a href="https://tofa.stratif.io/film">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/film-still.webp">
     <img src="docs/readme/film.webp" alt="The film of TOFA: the computer reads the QR code of a site, its vault keeps the account, and the code is there when a site asks for it" width="100%">
   </picture>
 </a>
 
-*All of TOFA, in half a minute. [Watch it with sound](https://tofa.stratif.io/#film).*
+*All of TOFA, in half a minute. [Watch it with sound](https://tofa.stratif.io/film).*
 
 ```bash
 tofa init                 # once: makes your vault, one encrypted file

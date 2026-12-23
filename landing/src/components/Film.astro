@@ -1,37 +1,13 @@
+---
+import FilmPlayer from './FilmPlayer.astro';
+---
 <section id="film" class="bg-ink pt-section text-violet [--behind:var(--color-ink)]">
   <div class="px-margin">
     <h2 class="-ml-[0.04em] text-title" data-rise>Scan it once. Keep it forever.</h2>
     <div class="mt-8 mb-12 flex flex-wrap items-end justify-between gap-x-16 gap-y-7" data-rise>
-      <p class="max-w-[33em] text-lead font-medium">Your computer reads the QR code, its vault keeps the account, and the code is there each time a site asks. All of TOFA, in half a minute.</p>
+      <p class="max-w-[33em] text-lead font-medium">Your computer reads the QR code, its vault keeps the account, and the code is there each time a site asks. All of TOFA, in half a minute, or <a class="link" href="/film" data-umami-event="link-film-page">step by step</a>.</p>
       <button type="button" class="button" data-play data-umami-event="film-play"><span>Play with sound</span></button>
     </div>
   </div>
-  <video class="mx-auto block aspect-video w-full max-w-[calc((100svh-6rem)*16/9)]" width="1920" height="1080" poster="/film/poster.webp" preload="none" controls loop muted playsinline aria-label="The film of TOFA: scan a QR code once, keep the account in one vault on your computer, take the code when a site asks for it">
-    <source src="/film/tofa.mp4" type={'video/mp4; codecs="avc1.640028, mp4a.40.2"'} />
-    <source src="/film/tofa.webm" type={'video/webm; codecs="vp9, opus"'} />
-    <track kind="captions" srclang="en" label="English" src="/film/tofa.en.vtt" />
-  </video>
+  <FilmPlayer class="max-w-[calc((100svh-6rem)*16/9)]" />
 </section>
-
-<script>
-  const film = document.querySelector<HTMLVideoElement>('#film video')!;
-
-  // It plays by itself, without a sound, while it is on screen: not for who asked for less motion.
-  let wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  new IntersectionObserver(([{ isIntersecting }]) => {
-    if (isIntersecting) {
-      if (wanted) film.play().catch(() => {});
-    } else if (film.readyState > 0) {
-      wanted = !film.paused; // It goes on from there when it comes back, unless someone had stopped it.
-      film.pause();
-    }
-  }, { threshold: 0.35 }).observe(film);
-
-  document.querySelector('#film [data-play]')!.addEventListener('click', () => {
-    film.muted = false;
-    film.loop = false;
-    film.currentTime = 0;
-    film.play();
-    film.scrollIntoView({ block: 'center' });
-  });
-</script>

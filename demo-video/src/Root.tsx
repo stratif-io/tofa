@@ -2,6 +2,8 @@ import { Composition, Still } from "remotion";
 import { ScanCamTour, TOTAL_FRAMES } from "./compositions/Tour";
 import { MacAppDemo, MAC_APP_TOTAL_FRAMES } from "./compositions/MacApp";
 import { Film } from "./film/Film";
+import { GuidePictures, PICTURE } from "./film/GuidePictures";
+import { GUIDES } from "./film/pictures";
 import { LENGTH } from "./film/script";
 import { ThreeFaces } from "./film/ThreeFaces";
 import { at, FPS, HEIGHT, WIDTH } from "./film/timeline";
@@ -21,6 +23,7 @@ export const RemotionRoot: React.FC = () => {
         height={HEIGHT}
       />
       <Still id="ThreeFaces" component={ThreeFaces} width={WIDTH} height={HEIGHT} />
+      <Composition id="GuidePictures" component={GuidePictures} durationInFrames={GUIDES.length} fps={FPS} {...PICTURE} />
       <Composition
         id="ScanCamTour"
         component={ScanCamTour}

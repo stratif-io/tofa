@@ -2,7 +2,7 @@
   "entries": [
     {
       "q": "Why not use Authy or Google Authenticator?",
-      "a": "Authy shut down its desktop apps in 2024, and Google Authenticator never had one. When it syncs your codes, Google promises to encrypt them in transit and at rest, but not end to end. TOFA stays offline: your secrets never leave your disk, and the code that encrypts them is open."
+      "a": "Authy [shut down its desktop apps](/guides/authy-desktop-alternative) in 2024, and Google Authenticator [never had one](/guides/google-authenticator-mac). When it syncs your codes, Google promises to encrypt them in transit and at rest, but not end to end. TOFA stays offline: your secrets never leave your disk, and the code that encrypts them is open."
     },
     {
       "q": "Is it still two-factor if the codes are on my computer?",
@@ -22,7 +22,7 @@
     },
     {
       "q": "Is the Mac app signed and notarized?",
-      "a": "Not yet, so macOS blocks its first launch. Click Open Anyway in System Settings → Privacy & Security, or run this once: xattr -dr com.apple.quarantine /Applications/Tofa.app. We are working on the notarization."
+      "a": "Not yet, so macOS blocks its first launch. Click Open Anyway in System Settings → Privacy & Security, or run this once: `xattr -dr com.apple.quarantine /Applications/Tofa.app`. We are working on the notarization."
     },
     {
       "q": "What does TOFA stand for?",

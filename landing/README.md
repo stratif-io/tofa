@@ -14,6 +14,7 @@ make preview        # serve dist/ locally at :4321
 make test           # vitest: the codes, the clock, the shell, the vault
 make e2e            # playwright, on what `make build` made (or on `docker run -p 4321:80`)
 make lhci           # build + Lighthouse CI gates
+make icons          # draw the icons again, from public/favicon.svg
 make og             # draw the Open Graph image again
 make readme         # draw the header of the project's README again
 make docker-build   # build the production image (tag tofa-landing:dev)
@@ -48,17 +49,20 @@ should keep to these rules:
 
 ## Where stuff lives
 
-- `src/pages/index.astro` — the sections, in order. `src/pages/guides/` — the guides.
+- `src/pages/index.astro` — the sections, in order. `src/pages/film.astro` — the film,
+  and its shots in words. `src/pages/guides/` — the guides.
 - `src/components/*.astro` — each section; `*.tsx` — its parts that work: the
   shell, the full-screen terminal, the Mac app, the vault, the install tabs.
 - `src/lib/` — what they share: codes (`totp.ts`), clock (`clock.ts`), block
   digits (`blocks.ts`), demo accounts (`demo.ts`), what the shell answers
-  (`shell.ts`), the vault (`vault.ts`, and `open.ts` that decrypts it),
-  what search engines read (`seo.ts`, `schema.ts`).
+  (`shell.ts`), the vault (`vault.ts`, and `open.ts` that decrypts it), the words of
+  the film (`film.ts`), what search engines read (`seo.ts`, `schema.ts`).
 - `src/styles/globals.css` — colours, type sizes, the countdown.
-- `src/content/faq.json` — FAQ entries (drives both UI and JSON-LD schema).
+- `src/content/faq.json` — FAQ entries (drives both UI and JSON-LD schema). Their
+  `code` and [links](/guides) are written as in Markdown.
 - `src/content/guides/*.md` — one guide each, at `/guides/<name of the file>`.
-- `public/film/` — the film, made by [`../demo-video`](../demo-video).
+- `public/film/`, `public/guides/` — the film, and the picture of each guide, made by
+  [`../demo-video`](../demo-video).
 - `public/demo-vault.enc` — a real vault, with the accounts of `src/lib/demo.ts`.
   Its passphrase is `winkwink`: the page gives both away.
 - `Dockerfile` + `nginx.conf` — production image.
@@ -75,6 +79,9 @@ top, and the build refuses a title or a description that search engines would cu
 - **The answer comes first**, whole, in `answer`.
 - **Run every command, and read every page that you quote**, then write that day
   in `checked`: the page shows it, and so does the site map.
+- **Draw its answer**: a picture that says it at a glance, with a component in
+  `../demo-video/src/film/GuidePictures.tsx`. The page shows it, and so do a shared link
+  and the results of a search. Then describe it in `picture`.
 - **Say when something else is better.** A guide that only sells is of no use, and
   search engines think so too.
 - **No comment inside a command**: zsh, the shell of the Mac, does not accept one
@@ -82,6 +89,19 @@ top, and the build refuses a title or a description that search engines would cu
 
 A deployment tells Bing and others which pages to read again. Google finds them
 through the site map.
+
+## Search engines
+
+What Google says that it reads, in December 2026, and what follows from it here:
+
+- **An icon is not an SVG**: `favicon.png` is for Google, `favicon.svg` for browsers.
+- **A video is found on a page of its own**, where it is the subject. So the film is
+  described on `/film` only, with the second where each shot starts.
+- **The picture of a result is not a logo, nor a slogan**: each guide has its own, and
+  the first page gives `tofa-terminal-and-menu-bar.webp`. `og.png`, with its headline,
+  is for the links that people share.
+- **What the structured data says is on the page too**: the date, who wrote it, the
+  picture. The browser tests compare them.
 
 ## Fonts
 

@@ -1,4 +1,4 @@
-.PHONY: install build preview docker-build docker-run docker-stop og readme check test e2e lhci clean
+.PHONY: install build preview docker-build docker-run docker-stop icons og readme check test e2e lhci clean
 
 install:
 	npm ci
@@ -21,6 +21,9 @@ docker-run: docker-build
 
 docker-stop:
 	-docker rm -f tofa-landing-dev 2>/dev/null
+
+icons:
+	npm run icons
 
 og:
 	npm run og

@@ -1,0 +1,13 @@
+---
+/** How to install, on the pages around the first one, which says it at length. */
+import CopyButton from './CopyButton';
+
+const { umamiEvent } = Astro.props as { umamiEvent: string };
+const install = 'curl -fsSL https://tofa.stratif.io/install.sh | sh';
+---
+<h2 class="-ml-[0.04em] text-title">Try it. It’s one line.</h2>
+<div class="mt-10 flex min-h-[8.5rem] items-center justify-between gap-x-8 gap-y-5 bg-ink p-6 text-paper max-md:flex-col max-md:items-stretch max-sm:px-4 md:px-8">
+  <pre class="min-w-0 text-[clamp(1rem,2.3vw,2.125rem)] leading-normal font-bold tracking-[-0.02em] whitespace-pre-wrap max-md:wrap-anywhere max-sm:text-[min(1rem,3.9vw)]"><code>{install}</code></pre>
+  <CopyButton value={install} {umamiEvent} client:visible />
+</div>
+<p class="mt-5 max-w-[36em]">Free and open source, for macOS and Linux. <a class="link font-bold" href="/#install">Homebrew, Cargo and the Mac app</a></p>

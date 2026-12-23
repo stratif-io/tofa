@@ -10,9 +10,9 @@ import Compare from '../components/Compare.astro';
 import InstallSection from '../components/InstallSection.astro';
 import FAQSection from '../components/FAQSection.astro';
 import Footer from '../components/Footer.astro';
-import { faqPageSchema, organizationSchema, softwareApplicationSchema, videoSchema, webSiteSchema } from '../lib/schema';
+import { faqPageSchema, softwareApplicationSchema, webSiteSchema } from '../lib/schema';
 ---
-<Base jsonLd={[webSiteSchema, softwareApplicationSchema, videoSchema, faqPageSchema, organizationSchema]}>
+<Base jsonLd={[webSiteSchema, softwareApplicationSchema, faqPageSchema]}>
   <Hero />
   <main id="main">
     <Film />

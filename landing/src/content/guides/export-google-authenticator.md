@@ -3,7 +3,9 @@ title: "Export Google Authenticator, step by step | TOFA"
 description: "How to take your accounts out of Google Authenticator on Android and iPhone, which apps read its QR code, and how to get the secret keys for the others."
 heading: "How to take your accounts out of Google Authenticator."
 answer: "On Android, open the menu, then Transfer codes and Export codes. On an iPhone, Transfer accounts and Export accounts. You get a QR code with all your accounts in it. Many authenticators read it as it is. For the others, open it on your computer, and copy your keys one by one."
+picture: "A phone shows one QR code. It holds eight accounts: GitHub, npm, AWS, Cloudflare, Stripe, GitLab, Docker and Google."
 order: 2
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

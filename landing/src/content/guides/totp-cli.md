@@ -3,7 +3,9 @@ title: "TOTP on the command line: 5 tools compared | TOFA"
 description: "oathtool, pass-otp, cotp, totp-cli and TOFA: how each one prints a 2FA code in a terminal, where it keeps your keys, and when to choose it."
 heading: "A 2FA code in your terminal: five tools compared."
 answer: "If your script already has the key, oathtool is enough. To keep your accounts, take a tool with an encrypted vault: pass-otp if you use pass, otherwise cotp, totp-cli or TOFA. They all print the same six digits. What differs is where your keys sleep."
+picture: "Five commands, oathtool, pass otp, cotp, totp-cli and tofa, next to the one code that they all print: 856 429."
 order: 5
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

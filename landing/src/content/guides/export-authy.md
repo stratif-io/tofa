@@ -3,7 +3,9 @@ title: "How to export your accounts from Authy | TOFA"
 description: "Authy has no export button, but European law lets you ask Twilio for your 2FA keys. What to write, what you receive, and how to open the file."
 heading: "How to get your accounts out of Authy."
 answer: "The app has no export. But if you turned its backups on, Twilio keeps your secret keys, encrypted, and European law lets you ask for a copy. You send one message, wait a few weeks, then open the file with your backup password. Without that password, you set up every account again."
+picture: "Five accounts of an exported file. Two are decrypted, and show their codes. The keys of the other three are still encrypted."
 order: 3
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

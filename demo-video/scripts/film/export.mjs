@@ -1,5 +1,6 @@
 // Makes every version of the film that is shown, from out/film-master.mp4 and its soundtrack: the
-// site's and the README's. And, from out/three-faces.png, the picture that opens the documentation.
+// site's and the README's. And, from out/three-faces.png, the picture that opens the documentation,
+// which is also the one that search engines show for the site.
 // usage: node scripts/film/export.mjs (needs ffmpeg, cwebp and img2webp: brew install ffmpeg webp)
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
@@ -13,7 +14,7 @@ const SOUND = 'public/film/soundtrack.wav'; // The master has it too, but compre
 const FACES = 'out/three-faces.png';
 const SITE = '../landing/public/film';
 const README = '../docs/readme';
-const DOCS = '../docs/book/src';
+const FACES_SHOWN = ['../docs/book/src/three-faces.webp', '../landing/public/tofa-terminal-and-menu-bar.webp'];
 const STILL = 8.2; // The second that tells the most by itself: the code is read, the account is kept.
 const LOOP = 15; // Pictures a second in the README, where a film can only be a moving picture.
 
@@ -52,10 +53,10 @@ try {
     webm(),
     still(poster, 1920, 84, `${SITE}/poster.webp`),
     still(poster, 1200, 82, `${README}/film-still.webp`),
-    still(['-i', FACES], 1200, 82, `${DOCS}/three-faces.webp`),
+    ...FACES_SHOWN.map((out) => still(['-i', FACES], 1200, 82, out)),
     moving(1200, 80, `${README}/film.webp`),
   ]);
-  console.log(`✓ ${SITE}, ${README}, ${DOCS}`);
+  console.log(`✓ ${[SITE, README, ...FACES_SHOWN].join(', ')}`);
 } finally {
   await rm(work, { recursive: true });
 }

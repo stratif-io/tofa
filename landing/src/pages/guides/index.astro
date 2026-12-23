@@ -8,14 +8,18 @@ const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.d
 ---
 <Base title="Guides: 2FA codes on your computer, step by step | TOFA" description="Short guides about 2FA codes on a Mac, on Linux and in scripts: what to use, how to move your accounts, and what each app lets you take away.">
   <Bar always />
-  <main id="main" class="bg-paper px-margin pt-[clamp(2.5rem,6vw,5.5rem)] pb-section">
-    <h1 class="-ml-[0.04em] text-title">Short guides.</h1>
-    <p class="mt-8 max-w-[33em] text-lead font-medium">Questions that people ask about 2FA codes on a computer, each with its answer first and the commands after it.</p>
-    <ul class="mt-14 grid gap-x-16 gap-y-12 md:grid-cols-2">
-      {guides.map(({ id, data }) => (
-        <li data-rise>
-          <h2 class="text-subtitle"><a class="link" href={`/guides/${id}`}>{data.heading}</a></h2>
-          <p class="mt-4 max-w-[34em]">{data.description}</p>
+  {/* The title has the place of a guide: with nine of them, every row is full. */}
+  <main id="main" class="grid gap-x-margin gap-y-16 bg-paper px-margin pt-[clamp(2.5rem,6vw,5.5rem)] pb-section md:grid-cols-2">
+    <div>
+      <h1 class="-ml-[0.04em] text-title">Short guides.</h1>
+      <p class="mt-8 max-w-[24em] text-lead font-medium">Questions that people ask about 2FA codes on a computer, each with its answer first and the commands after it.</p>
+    </div>
+    <ul class="contents">
+      {guides.map(({ id, data }, i) => (
+        <li class="relative" data-rise>
+          <img src={`/guides/${id}.png`} width="1600" height="840" alt="" loading={i === 0 ? 'eager' : 'lazy'} class="block h-auto w-full" />
+          <h2 class="mt-6 text-heading"><a class="link after:absolute after:inset-0" href={`/guides/${id}`}>{data.heading}</a></h2>
+          <p class="mt-2 max-w-[34em]">{data.description}</p>
         </li>
       ))}
     </ul>

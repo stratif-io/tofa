@@ -3,7 +3,9 @@ title: "AWS CLI with MFA, without your phone | TOFA"
 description: "Give the AWS CLI its six-digit MFA code from your terminal: get-session-token, mfa_process with aws-vault, and when aws login spares you all of it."
 heading: "AWS CLI with MFA, without your phone."
 answer: "If you can use aws login or IAM Identity Center, do: your browser signs you in, and no code has to be typed. With the access keys of an IAM user, the AWS CLI wants six digits, because no passkey works there. Register your computer as one more MFA device, and one command gives them."
+picture: "The command aws sts get-session-token takes its code, 419 359, from tofa code aws --raw."
 order: 8
+published: 2026-12-23
 checked: 2026-12-23
 ---
 

@@ -1,7 +1,7 @@
 // Replays the filmed terminals, out/takes/, and keeps what they showed: a grid of styled cells at
 // each moment it changed. The film draws these grids, src/film/takes/, at its own size.
 // usage: node scripts/film/takes.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import xterm from '@xterm/headless';
 
 const hex = (number) => `#${number.toString(16).padStart(6, '0')}`;
@@ -54,8 +54,9 @@ export async function replay({ cols, rows, t0, chunks }) {
   return { cols, rows, t0, styles: styles.values, lines: lines.values, frames };
 }
 
-for (const name of ['shell', 'tui', 'watch']) {
-  const take = await replay(JSON.parse(readFileSync(new URL(`../../out/takes/${name}.json`, import.meta.url), 'utf8')));
-  writeFileSync(new URL(`../../src/film/takes/${name}.json`, import.meta.url), JSON.stringify(take));
-  console.log(`✓ ${name}: ${take.frames.length} states`);
+const FILMED = new URL('../../out/takes/', import.meta.url);
+for (const file of readdirSync(FILMED)) {
+  const take = await replay(JSON.parse(readFileSync(new URL(file, FILMED), 'utf8')));
+  writeFileSync(new URL(`../../src/film/takes/${file}`, import.meta.url), JSON.stringify(take));
+  console.log(`✓ ${file}: ${take.frames.length} states`);
 }

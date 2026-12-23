@@ -1,14 +1,12 @@
 // Composes the soundtrack of the film: public/film/soundtrack.wav.
 // Everything is synthesised here, so there is no licence to clear, and every
-// sound falls on what the film shows. Times are seconds of the film; the code is
-// born at BIRTH. 120 beats per minute, so a second is two beats.
+// sound falls on what the film shows: the times are those of src/film/script.ts,
+// in seconds. 120 beats per minute, so a second is two beats.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { ASK, END, LENGTH, PAGE, SCAN, SCREEN, SHELL, SIGNED, TRAY, VAULT } from '../../src/film/script.ts';
 
 const RATE = 44100;
-const BIRTH = 4;
-const LENGTH = 40;
-const N = RATE * LENGTH;
-const at = (second) => BIRTH + second;
+const N = Math.round(RATE * LENGTH);
 
 const bus = () => [new Float32Array(N), new Float32Array(N)];
 const [drums, music, effects, echo] = [bus(), bus(), bus(), bus()];
@@ -145,113 +143,148 @@ function hit(time, gain = 1) {
   }, { gain: 0.3 * gain });
 }
 
+/** A page that slides. */
+function slide(time, gain = 0.12) {
+  const [high, low] = [highpass(300), lowpass(900)];
+  play(effects, time, 0.34, (t) => {
+    const swell = Math.sin((Math.PI * t) / 0.34) ** 2;
+    return low(high(noise()), 500 + 2600 * swell) * swell;
+  }, { gain, send: 0.1 });
+}
+/** The light that goes over the QR code. */
+function sweep(start, end, gain = 0.09) {
+  const length = end - start;
+  let phase = 0;
+  play(effects, start, length, (t) => {
+    const done = t / length;
+    phase += (TAU * 330 * 2 ** (done * 2)) / RATE;
+    return (Math.sin(phase) + 0.35 * Math.sin(phase * 2.01)) * Math.min(1, t / 0.03, (length - t) / 0.02) * (0.7 + 0.3 * Math.sin(TAU * 24 * t));
+  }, { gain, send: 0.4 });
+  rise(start, end, 0.12);
+}
+/** An account that lands in the vault. */
+function drop(time, name) {
+  tick(time, { pitch: 420, gain: 0.5 });
+  tick(time, { pitch: 190, gain: 0.5 });
+  pluck(time, name, { gain: 0.2 });
+}
+/** The lid of the computer. */
+function shut(time) {
+  kick(time, 0.85);
+  const [high, low] = [highpass(700), lowpass(4200)];
+  play(effects, time, 0.12, (t) => low(high(noise())) * (shape(t, 0.0005, 0.012) + 0.5 * (t > 0.03 ? shape(t - 0.03, 0.0005, 0.01) : 0)), { gain: 0.9, send: 0.3 });
+  tick(time, { pitch: 260, gain: 0.6 });
+}
+
 // ── Score ───────────────────────────────────────────────────────────────────
 
-// Before the code: a sign-in screen, three excuses, one answer.
-tick(0, { pitch: 880, gain: 0.16 });
-tick(0.5, { pitch: 880, gain: 0.1 });
-for (const beat of [1, 1.5, 2]) {
-  kick(beat, 0.5);
-  clap(beat, 0.4);
-}
-hit(2.5, 0.7);
-rise(2.75, BIRTH, 0.3);
-
-/** Root, chord and arpeggio of each bar of two seconds. */
+/** Root, chord and arpeggio. */
 const Em = ['E2', ['G3', 'B3', 'D4', 'F#4'], ['E5', 'B4', 'G5', 'D5']];
 const C = ['C2', ['G3', 'B3', 'E4', 'G4'], ['E5', 'G4', 'B4', 'G5']];
+const G = ['G1', ['G3', 'B3', 'D4', 'A4'], ['D5', 'B4', 'G5', 'A5']];
 const Am = ['A1', ['G3', 'C4', 'E4', 'B4'], ['E5', 'C5', 'A5', 'B4']];
-const Bm = ['B1', ['F#3', 'A3', 'D4', 'F#4'], ['F#5', 'D5', 'A4', 'B4']];
 const D = ['D2', ['F#3', 'A3', 'E4', 'F#4'], ['F#5', 'E5', 'A4', 'D5']];
 const E = ['E2', ['G#3', 'B3', 'D#4', 'F#4'], ['E5', 'B4', 'G#5', 'F#5']];
-const BARS = [Em, Em, C, C, Am, Am, Bm, Em, Em, C, C, D];
 
-hit(at(0));
-BARS.forEach(([root, tones, notes], bar) => {
-  const start = at(bar * 2);
-  // The first bar only has the clock, the drum and the bass: the code speaks alone.
-  const full = bar >= 1;
-  for (let beat = 0; beat < 4; beat++) {
-    const time = start + beat / 2;
-    kick(time, bar === 11 && beat === 3 ? 0 : 0.42);
+const beats = []; // Where the drum falls: the music gives way there.
+const drum = (time, gain) => { kick(time, gain); beats.push(time); };
+
+/** The band, from one second to another. `full` adds the clap, the chords and the arpeggio. */
+function band(from, to, [root, tones, notes], { full = true, bright = 2200 } = {}) {
+  for (let time = from; time < to; time += 0.5) {
+    drum(time, 0.42);
     hat(time + 0.25, { gain: 0.24, decay: 0.05 });
-    if (full && beat % 2) clap(time, 0.42);
     bass(time + 0.25, 0.2, root, 0.13);
-    if (beat === 3) bass(time + 0.125, 0.1, root, 0.1);
-    if (full) chord(time + 0.25, 0.24, tones, { gain: 0.36, bright: 1700 + 170 * bar });
+    if (!full) continue;
+    if ((time * 2) % 2) clap(time, 0.4);
+    chord(time + 0.25, 0.24, tones, { gain: 0.36, bright });
+    for (const step of [0, 1, 2, 3]) {
+      const sixteenth = time * 8 + step;
+      hat(sixteenth / 8, { gain: step % 2 ? 0.09 : 0.05, decay: 0.016, pan: -0.25 });
+      if ((sixteenth * 7) % 16 < 7) pluck(sixteenth / 8, notes[(sixteenth * 3) % 4], { pan: step % 2 ? 0.4 : -0.4, gain: 0.09 });
+    }
   }
-  for (let step = 0; step < 16; step++) {
-    if (full) hat(start + step / 8, { gain: step % 2 ? 0.09 : 0.05, decay: 0.016, pan: -0.25 });
-    if (bar >= 4 && (step * 7) % 16 < 9) pluck(start + step / 8, notes[(step * 3) % 4], { pan: step % 2 ? 0.4 : -0.4, gain: 0.1 });
-  }
-  chord(start, 2, tones, { gain: full ? 0.11 : 0.15, bright: 1300, decay: 1.4, attack: 0.05, send: 0.5 });
+  chord(from, to - from, tones, { gain: full ? 0.11 : 0.15, bright: 1300, decay: 1.4, attack: 0.05, send: 0.5 });
+}
+
+// A site asks for a phone: only a clock. For a computer: the first hit.
+for (const time of [0, 0.5, 1, 1.5]) tick(time, { pitch: time % 1 ? 1500 : 880, gain: 0.2 });
+hit(PAGE.computer, 0.7);
+chord(PAGE.computer, 1.5, Em[1], { gain: 0.2, bright: 1300, decay: 1, attack: 0.02, send: 0.6 });
+bass(PAGE.computer, 1.2, 'E2', 0.2);
+
+// The command. The band only comes in when it has found something.
+slide(SCAN.start);
+band(4, SCAN.found - 1, Em, { full: false });
+sweep(SCAN.sweep, SCAN.found);
+hit(SCAN.found, 0.5);
+wink(SCAN.found, 0.3);
+band(SCAN.found, 8, C);
+band(8, VAULT.start, D);
+
+// The vault: each account lands on a higher note, then the lid shuts on silence.
+hit(VAULT.start, 0.6);
+band(VAULT.start, 11, Em);
+band(11, 12, C);
+band(12, VAULT.shut, D);
+VAULT.drops.forEach((time, i) => drop(time, ['E4', 'G4', 'B4', 'D5', 'E5'][i]));
+shut(VAULT.shut);
+// It opens again: they are still there.
+slide(VAULT.open, 0.1);
+chord(VAULT.open, 1.5, G[1], { gain: 0.24, bright: 2400, decay: 0.9, attack: 0.02, send: 0.7 });
+bass(VAULT.open, 1.2, 'G1', 0.2);
+wink(VAULT.wink, 0.3);
+
+// Another day: the clock again.
+slide(ASK.start);
+chord(ASK.start, 2, Am[1], { gain: 0.18, bright: 1200, decay: 1.3, attack: 0.03, send: 0.6 });
+bass(ASK.start, 1.6, 'A1', 0.18);
+for (let time = ASK.start; time < SHELL.start; time += 0.5) tick(time, { pitch: time % 1 ? 1500 : 880, gain: 0.22 });
+
+// Three places to take the code from.
+slide(SHELL.start);
+hit(SHELL.start, 0.5);
+band(SHELL.start, 19, Em);
+band(19, SCREEN.start, C);
+hit(SCREEN.start, 0.4);
+band(SCREEN.start, TRAY.start, Am, { bright: 2600 });
+hit(TRAY.start, 0.4);
+band(TRAY.start, 24.5, D, { bright: 2800 });
+band(24.5, SIGNED.start, D, { bright: 3200 });
+wink(SHELL.take + 3.478);
+for (const move of [SHELL.close, TRAY.close, TRAY.copied]) slide(move, 0.07);
+for (const click of [TRAY.open, TRAY.click]) key(click, 0.7);
+wink(TRAY.click);
+
+// The code goes in, one digit after the other.
+slide(SIGNED.start);
+rise(SIGNED.start, SIGNED.done, 0.3);
+['E4', 'F#4', 'G#4', 'B4', 'D#5', 'E5'].forEach((name, i) => {
+  key(SIGNED.paste + i / 15, 0.5);
+  pluck(SIGNED.paste + i / 15, name, { gain: 0.16 });
 });
+hit(SIGNED.done);
+band(SIGNED.done, END.start, E, { bright: 3000 });
 
-// "Same code. Same second." Everything stops but the clock.
-hit(at(24), 0.55);
-bass(at(24), 1.4, 'B1', 0.2);
-chord(at(24), 2.4, ['F#3', 'A3', 'B3', 'E4'], { gain: 0.17, bright: 1300, decay: 1.6, attack: 0.02, send: 0.6 });
-// The last four seconds climb.
-rise(at(26), at(29.75), 0.34);
-for (let step = 0; step < 30; step++) {
-  const time = at(26 + step / 8);
-  bass(time, 0.1, 'B1', 0.03 + 0.0025 * step);
-  if (step % 4 === 0) kick(time, 0.34);
-  if (step >= 16) clap(time, 0.1 + 0.014 * (step - 16));
-  if (step % 2 === 0) chord(time, 0.12, ['F#4', 'A4', 'B4'], { gain: 0.08 + 0.007 * step, bright: 900 + 150 * step, decay: 0.07 });
-}
-// All at once.
-hit(at(30));
-wink(at(30), 0.3);
-for (const bar of [15, 16]) {
-  const [root, tones, notes] = E;
-  const start = at(bar * 2);
-  for (let beat = 0; beat < 4; beat++) {
-    const time = start + beat / 2;
-    if (bar === 16 && beat > 1) break;
-    kick(time, 0.42);
-    hat(time + 0.25, { gain: 0.24, decay: 0.05 });
-    if (beat % 2) clap(time, 0.42);
-    bass(time + 0.25, 0.2, root, 0.13);
-    chord(time + 0.25, 0.24, tones, { gain: 0.42, bright: 3400 });
-  }
-  if (bar === 15) for (let step = 0; step < 16; step++) if ((step * 7) % 16 < 9) pluck(start + step / 8, notes[(step * 3) % 4], { pan: step % 2 ? 0.4 : -0.4, gain: 0.11 });
-  chord(start, 2, tones, { gain: 0.12, bright: 1400, decay: 1.5, attack: 0.02, send: 0.6 });
-}
 // Sir Wink has the last word.
-wink(at(33.5), 0.34);
-chord(at(33.5), 2.5, ['E3', 'B3', 'G#4', 'D#5'], { gain: 0.24, bright: 1900, decay: 1, attack: 0.01, send: 0.7 });
-bass(at(33.5), 1.6, 'E2', 0.18);
-
-// The clock of the code: it hurries when the interface turns amber, then red.
-for (let second = 0; second < 30; second++) {
-  const [amber, red] = [second > 20, second > 25];
-  tick(at(second), { pitch: red ? 2300 : amber ? 1850 : 1500, gain: red ? 0.42 : amber ? 0.36 : 0.26 });
-  if (amber) tick(at(second + 0.5), { pitch: red ? 1900 : 1500, gain: red ? 0.32 : 0.18 });
-  if (red && second < 29) for (const quarter of [0.25, 0.75]) tick(at(second + quarter), { pitch: 1700, gain: 0.18 });
-}
+slide(END.start);
+hit(END.start, 0.5);
+band(END.start, END.wink, E, { bright: 3400 });
+wink(END.wink, 0.34);
+chord(END.wink, LENGTH - END.wink, ['E3', 'B3', 'G#4', 'D#5'], { gain: 0.24, bright: 1900, decay: 1, attack: 0.01, send: 0.7 });
+bass(END.wink, 1.6, 'E2', 0.18);
 
 // The hands on the keyboard: each key at the moment it was really pressed.
 const film = new URL('../../src/film/', import.meta.url);
-const pressed = (name, from, to) => {
+const pressed = (name, start) => {
   const { frames } = JSON.parse(readFileSync(new URL(`takes/${name}.json`, film), 'utf8'));
-  let last = '';
-  for (const [time, , x, y] of frames) {
-    const cursor = `${x},${y}`;
-    if (time >= from && time < to && cursor !== last) key(at(time));
-    last = cursor;
-  }
+  frames.forEach(([time, , x, y], i) => {
+    const before = frames[i - 1];
+    if (time > 0 && before && (x === before[2] + 1 || y === before[3] + 1)) key(start + time);
+  });
 };
-pressed('shell', 1.4, 8.2);
-pressed('tui', 8.2, 8.9);
-for (let i = 0; i < 8; i++) key(at(9.25 + i * 0.07));
-for (const time of [11, 11.25, 11.5, 11.75, 12.25, 12.5, 12.75, 13, 13.3, 13.42, 13.54, 14.2, 15, 17]) key(at(time), 0.42);
-for (const time of [18.9, 20, 20.2, 20.4, 22]) key(at(time), 0.42);
-
-wink(at(3.5));
-chord(at(4.8), 0.9, ['E5', 'G5', 'B5'], { gain: 0.06, bright: 3200, decay: 0.3, send: 0.6, to: effects });
-wink(at(17));
-wink(at(22));
+pressed('scan', SCAN.take);
+pressed('shell', SHELL.take);
 
 // ── Mix ─────────────────────────────────────────────────────────────────────
 
@@ -272,8 +305,8 @@ for (const side of [0, 1]) {
 
 // The music gives way under each beat of the drum.
 const duck = new Float32Array(N).fill(1);
-for (let beat = BIRTH * 2; beat < at(24) * 2; beat++) {
-  const start = Math.round((beat / 2) * RATE);
+for (const beat of beats) {
+  const start = Math.round(beat * RATE);
   for (let i = 0; i < 0.28 * RATE && start + i < N; i++) duck[start + i] = 1 - 0.55 * Math.exp(-i / RATE / 0.085);
 }
 

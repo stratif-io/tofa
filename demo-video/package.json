@@ -2,10 +2,13 @@
   "name": "tofa-demo-video",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "description": "Remotion compositions for the film and the demos of TOFA",
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "film": "node scripts/film/sound.mjs && remotion render src/index.ts Film out/film-master.mp4 --codec=h264 --crf=12 --image-format=png --pixel-format=yuv420p --color-space=bt709",
+    "film:screen": "remotion still src/index.ts Film out/screen.png --frame=165",
+    "film:faces": "remotion still src/index.ts ThreeFaces out/three-faces.png",
     "film:export": "node scripts/film/export.mjs",
     "cut-rush": "node scripts/cut-rush.mjs",
     "build:mp4": "remotion render src/index.ts ScanCamTour out/demo-scan-cam.mp4 --codec=h264 --crf=22",
@@ -20,7 +23,8 @@
     "@remotion/google-fonts": "4.0.461",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "remotion": "4.0.461"
+    "remotion": "4.0.461",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

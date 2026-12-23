@@ -2,7 +2,7 @@ import React from "react";
 import { Img, staticFile } from "remotion";
 import { font } from "./fonts";
 import { SirWink } from "./SirWink";
-import { color, secondsLeft, urgency } from "./timeline";
+import { color, urgency } from "./timeline";
 
 const [PADDING, SPACE, CLOCK, WIFI, BATTERY, TRAY] = [14, 14, 66, 17, 25, 31];
 /** From the right end of the menu bar to the middle of Sir Wink, in points. */
@@ -55,42 +55,35 @@ export const MenuBar: React.FC<{
     </div>
 );
 
-/** The pictures of the app that were taken at each second. See scripts/film/app.mjs. */
-export const App: React.FC<{
-  picture: string;
-  frame: number;
-  scale: number;
-  /** Where the time bar lies in the picture, in points: the film moves it. */
-  bar: { x: number; y: number; width: number };
-  style?: React.CSSProperties;
-}> = ({ picture, frame, scale, bar, style }) => {
-  const left = secondsLeft(frame);
-  return (
+/** Where the time bar lies in the pictures of the app, in points. The film draws it. */
+const BAR = { x: 12, y: 105, width: 296 };
+
+/** A picture of the app, and the seconds that its codes have `left`. See scripts/film/app.mjs. */
+export const App: React.FC<{ picture: string; left: number; scale: number; style?: React.CSSProperties }> = ({ picture, left, scale, style }) => (
+  <div
+    style={{
+      position: "relative",
+      width: 320 * scale,
+      height: 480 * scale,
+      borderRadius: 11 * scale,
+      overflow: "hidden",
+      outline: `2px solid ${color.border}`,
+      ...style,
+    }}
+  >
+    <Img src={staticFile(`film/app/${picture}.webp`)} style={{ width: "100%", height: "100%", display: "block" }} />
     <div
       style={{
-        position: "relative",
-        width: 320 * scale,
-        height: 480 * scale,
-        borderRadius: 11 * scale,
-        overflow: "hidden",
-        outline: `2px solid ${color.border}`,
-        ...style,
+        position: "absolute",
+        left: BAR.x * scale,
+        top: BAR.y * scale,
+        width: (BAR.width * scale * left) / 30,
+        height: 2 * scale,
+        background: urgency(left),
       }}
-    >
-      <Img src={staticFile(`film/app/${picture}.webp`)} style={{ width: "100%", height: "100%", display: "block" }} />
-      <div
-        style={{
-          position: "absolute",
-          left: bar.x * scale,
-          top: bar.y * scale,
-          width: (bar.width * scale * left) / 30,
-          height: 2 * scale,
-          background: urgency(left),
-        }}
-      />
-    </div>
-  );
-};
+    />
+  </div>
+);
 
 /** The arrow of macOS. Its tip is at the origin. */
 export const Pointer: React.FC<{ x: number; y: number; size?: number; pressed?: boolean }> = ({

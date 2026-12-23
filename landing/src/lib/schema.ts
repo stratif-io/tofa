@@ -22,12 +22,12 @@ export const softwareApplicationSchema = {
 export const videoSchema = {
   '@context': 'https://schema.org',
   '@type': 'VideoObject',
-  name: 'TOFA: the life of one 2FA code',
-  description: 'One account, open in a shell, in the full-screen terminal and in the Mac app, while its code runs out.',
+  name: 'TOFA: scan a 2FA QR code once, keep it on your computer',
+  description: 'A site shows a QR code. The computer reads it on its own screen, one encrypted vault keeps the account, and the code is there each time a site asks: in a shell, in a full-screen terminal or in the menu bar of a Mac.',
   thumbnailUrl: 'https://tofa.stratif.io/film/poster.webp',
   contentUrl: 'https://tofa.stratif.io/film/tofa.mp4',
-  uploadDate: '2026-12-22T00:00:00+02:00',
-  duration: 'PT40S',
+  uploadDate: '2026-12-23T00:00:00+02:00',
+  duration: 'PT33S',
 } as const;
 
 export const faqPageSchema = {

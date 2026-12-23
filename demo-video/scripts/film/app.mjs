@@ -60,15 +60,15 @@ const browser = await webkit.launch();
 
 /** One use of the app, from the moment it is unlocked. */
 async function pass(work) {
-  const page = await browser.newPage({ viewport: { width: 320, height: 480 }, deviceScaleFactor: 4 });
+  const page = await browser.newPage({ viewport: { width: 320, height: 480 }, deviceScaleFactor: 7 });
   const time = (second) => new Date((T0 + second) * 1000 + 40);
-  await page.clock.install({ time: time(17) });
+  await page.clock.install({ time: time(16) });
   await page.addInitScript(backend, accounts);
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   await page.evaluate(() => document.fonts.ready);
   // The film draws the time bar itself, at thirty pictures a second. The caret does not blink.
   await page.addStyleTag({ content: '.otp-progress-bar{visibility:hidden}*{caret-color:transparent!important;transition:none!important;animation:none!important}' });
-  await page.clock.pauseAt(time(17.5));
+  await page.clock.pauseAt(time(16.5));
   await page.locator('#input-passphrase').fill('winkwink');
   await page.locator('#input-passphrase').press('Enter');
   await page.locator('.account-item').first().waitFor();
@@ -93,38 +93,21 @@ async function pass(work) {
 
 await Promise.all([
   pass(async ({ at, keep }) => {
-    for (let second = 18; second <= 34; second++) {
+    for (const second of [17, 18, 30]) {
       await at(second);
       await keep(`list-${second}`);
     }
   }),
   pass(async ({ page, at, keep }) => {
-    await at(20);
-    for (const text of ['g', 'gi', 'git']) {
-      await page.locator('#search-input').fill(text);
-      await keep(`search-${text}-20`);
-    }
-    await at(21);
-    await keep('search-git-21');
-    for (const second of [22, 24]) {
-      await at(second);
-      await page.evaluate(point);
-      await keep(`hover-${second}`);
-    }
-  }),
-  pass(async ({ page, at, keep }) => {
-    await at(20);
-    await page.locator('#search-input').fill('git');
-    await at(22);
+    await at(18);
     await page.evaluate(point);
+    await keep('hover-18');
     await page.evaluate(() => document.querySelector('.account-copy').click());
     await page.waitForTimeout(60);
-    await keep('copied-22');
-    for (const second of [22.4, 23]) {
-      await at(second);
-      await page.evaluate(point);
-      await keep(`copied-${second}`);
-    }
+    await keep('copied-18');
+    await at(19);
+    await page.evaluate(point);
+    await keep('copied-19');
   }),
 ]);
 await browser.close();

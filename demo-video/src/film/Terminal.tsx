@@ -18,7 +18,7 @@ export type Take = {
 
 export const WIDTH_OF_EM = 0.6; // The advance of JetBrains Mono.
 
-/** The state of a take at a second of the code's life. */
+/** The state of a take at one of its seconds. */
 export function frameAt(take: Take, second: number): Frame {
   let [low, high] = [0, take.frames.length - 1];
   while (low < high) {

@@ -1,8 +1,10 @@
-import { Composition } from "remotion";
+import { Composition, Still } from "remotion";
 import { ScanCamTour, TOTAL_FRAMES } from "./compositions/Tour";
 import { MacAppDemo, MAC_APP_TOTAL_FRAMES } from "./compositions/MacApp";
 import { Film } from "./film/Film";
-import * as film from "./film/timeline";
+import { LENGTH } from "./film/script";
+import { ThreeFaces } from "./film/ThreeFaces";
+import { at, FPS, HEIGHT, WIDTH } from "./film/timeline";
 // Side-effect import: registers Google Fonts with Remotion before any frame
 // is rendered, so JetBrains Mono / Inter / Fraunces are guaranteed available.
 import "./theme/tokens";
@@ -13,11 +15,12 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="Film"
         component={Film}
-        durationInFrames={film.TOTAL}
-        fps={film.FPS}
-        width={film.WIDTH}
-        height={film.HEIGHT}
+        durationInFrames={at(LENGTH)}
+        fps={FPS}
+        width={WIDTH}
+        height={HEIGHT}
       />
+      <Still id="ThreeFaces" component={ThreeFaces} width={WIDTH} height={HEIGHT} />
       <Composition
         id="ScanCamTour"
         component={ScanCamTour}

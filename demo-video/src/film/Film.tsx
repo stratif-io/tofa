@@ -1,324 +1,216 @@
 import React from "react";
 import { AbsoluteFill, Audio, interpolate, staticFile, useCurrentFrame } from "remotion";
-import { BlockCode, BLOCK_RATIO, CODE_COLUMNS, ROWS } from "./Blocks";
-import { Caption } from "./Caption";
-import { Field, OnField } from "./Field";
-import { font } from "./fonts";
-import { CodeBoxes, Hook } from "./Hook";
+import { Caption, heavy } from "./Caption";
+import { Laptop, LID_TOP } from "./Laptop";
 import { App, MenuBar, Pointer, TRAY_FROM_RIGHT } from "./MenuBar";
+import { CARD, light, QR, SetUp, SignIn } from "./Pages";
+import { Card, cardSize } from "./Qr";
+import { END, LENGTH, SCAN, SCREEN, SHELL, SIGNED, TRAY, VAULT } from "./script";
 import { SirWink } from "./SirWink";
+import scan from "./takes/scan.json";
 import shell from "./takes/shell.json";
 import tui from "./takes/tui.json";
-import watch from "./takes/watch.json";
-import { Terminal, TerminalWindow, type Take } from "./Terminal";
-import {
-  at,
-  BIRTH,
-  CODE,
-  color,
-  easeIn,
-  easeInOut,
-  easeOut,
-  FLIP,
-  HEIGHT,
-  MARGIN,
-  NEXT_CODE,
-  secondOf,
-  tween,
-  WIDTH,
-} from "./timeline";
+import { Terminal, TerminalWindow, WIDTH_OF_EM, type Take } from "./Terminal";
+import { at, color, easeIn, easeInOut, easeOut, FPS, HEIGHT, linear, MARGIN, tween, WIDTH } from "./timeline";
 
-const FULL = WIDTH - 2 * MARGIN;
-const CODE_HEIGHT = (FULL * ROWS * BLOCK_RATIO) / CODE_COLUMNS;
-
-/** Where the pictures of the app have their time bar, in points. */
-const BAR = { x: 12, y: 105, width: 296 };
-
-/** Second 0: the code is born. */
-const Birth: React.FC = () => {
+/** Seconds 3.5 to 9: the command that reads the screen it is on. */
+const Scan: React.FC = () => {
   const frame = useCurrentFrame();
-  const end = at(1.5);
-  if (frame < BIRTH || frame >= end + 8) return null;
-  const leave = tween(frame, [end, end + 8], [0, 1], easeIn);
+  const [start, end] = [at(SCAN.start) + 6, at(VAULT.start)];
+  if (frame < start || frame >= end + 10) return null;
+  const y = tween(frame, [start, start + 13], [620, 0]);
+  // The recording is slowed down while the program looks at the screen: from 0.85 to 1.35 seconds.
+  const second = interpolate(frame / FPS, [0, SCAN.sweep, SCAN.found, LENGTH], [-SCAN.take, 2.525, 3.38, 3.38 + LENGTH - SCAN.found]);
+  const line = light(frame);
+  const veil = 0.2 - tween(frame, [at(SCAN.found), at(SCAN.found) + 8], [0, 0.2]);
   return (
-    <OnField>
+    <>
+      <TerminalWindow title="zsh" padding="26px 34px" style={{ position: "absolute", left: MARGIN, bottom: MARGIN, width: CARD.x - 2 * MARGIN + 8, height: 384, transform: `translateY(${y}px)` }}>
+        <Terminal take={scan as unknown as Take} second={second} fontSize={65} lineHeight={1.45} rows={3} cols={25} cursor />
+      </TerminalWindow>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: line, background: color.violet, opacity: veil }} />
+      {line > 0 && line < HEIGHT && <div style={{ position: "absolute", left: 0, right: 0, top: line - 14, height: 14, background: color.violet }} />}
+    </>
+  );
+};
+
+const HINGE = { x: 1311, y: HEIGHT - MARGIN - 42 };
+const SMALL = 270;
+const OTHERS = ["AWS", "Google", "Stripe", "npm"];
+
+/** Seconds 9 to 15: every account goes into one computer, and stays there. */
+const Vault: React.FC = () => {
+  const frame = useCurrentFrame();
+  const [start, end] = [at(VAULT.start), at(VAULT.start + 6)];
+  if (frame < start || frame >= end + 10) return null;
+  const field = tween(frame, [start, start + 10], [HEIGHT, 0], easeInOut);
+  const shut = tween(frame, [at(VAULT.shut) - 5, at(VAULT.shut)], [0, 1], easeIn) - tween(frame, [at(VAULT.open), at(VAULT.open) + 10], [0, 1]);
+  const knock = tween(frame, [at(VAULT.shut), at(VAULT.shut) + 3], [0, 10], easeOut) - tween(frame, [at(VAULT.shut) + 3, at(VAULT.shut) + 12], [0, 10], easeOut);
+  const rise = tween(frame, [start + 5, start + 20], [900, 0]);
+  const top = HINGE.y + LID_TOP - cardSize(SMALL).height - 24;
+  const winks = [...VAULT.drops, VAULT.wink].map((drop) => tween(frame, [at(drop), at(drop) + 3], [0, 1], linear) - tween(frame, [at(drop) + 5, at(drop) + 9], [0, 1], linear));
+
+  const [second, third] = [at(VAULT.drops[1]) - 9, at(VAULT.shut) - 9];
+  const fall = (drop: number) => tween(frame, [at(drop) - 6, at(drop) + 1], [0, cardSize(SMALL).height + 60], easeIn);
+  const move = tween(frame, [start + 6, start + 20], [0, 1], easeInOut);
+  const between = (a: number, b: number) => a + (b - a) * move;
+  const first = { size: between(QR, SMALL), x: between(CARD.x, HINGE.x - cardSize(SMALL).width / 2), y: between(CARD.y, top) };
+
+  return (
+    <>
+      <AbsoluteFill style={{ top: field, background: color.violet }} />
+      <div style={{ position: "absolute", left: MARGIN, top: MARGIN, color: color.ink }}>
+        <Caption lines={["On your", "computer."]} from={start + 9} to={second} size={160} />
+      </div>
+      <div style={{ position: "absolute", left: MARGIN, top: MARGIN, color: color.ink }}>
+        <Caption lines={["All in one", "vault."]} from={second + 6} to={third} size={160} />
+      </div>
+      <div style={{ position: "absolute", left: MARGIN, top: MARGIN, color: color.ink }}>
+        <Caption lines={["Keep it", "forever."]} from={third + 6} size={160} />
+      </div>
+      {frame < at(VAULT.drops[0]) + 2 && (
+        <div style={{ position: "absolute", left: first.x, top: first.y + fall(VAULT.drops[0]) }}>
+          <Card issuer="GitHub" size={first.size} />
+        </div>
+      )}
+      {OTHERS.map((issuer, i) => {
+        const drop = VAULT.drops[i + 1];
+        if (frame < at(drop) - 14 || frame > at(drop) + 2) return null;
+        const y = tween(frame, [at(drop) - 14, at(drop) - 9], [-600, 0]) + fall(drop);
+        return (
+          <div key={issuer} style={{ position: "absolute", left: HINGE.x - cardSize(SMALL).width / 2, top: top + y }}>
+            <Card issuer={issuer} size={SMALL} />
+          </div>
+        );
+      })}
+      <Laptop x={HINGE.x} y={HINGE.y + rise + knock} shut={shut}>
+        <SirWink size={270} face={color.surface} closed={Math.max(0, ...winks)} />
+      </Laptop>
+    </>
+  );
+};
+
+const COLUMN = 32;
+
+/** Seconds 17 to 25.5: three places to take the code from. */
+const Codes: React.FC = () => {
+  const frame = useCurrentFrame();
+  const second = frame / FPS;
+  const [start, screen, tray, end] = [at(SHELL.start), at(SCREEN.start), at(TRAY.start), at(SIGNED.start)];
+  if (frame < start || frame >= end + 10) return null;
+  const shellSecond = second - SHELL.take;
+  const close = tween(frame, [at(SHELL.close), at(SHELL.close) + 12], [0, 1], easeInOut);
+  const enter = (from: number) => tween(frame, [from, from + 12], [700, 0]);
+  const leave = (to: number) => tween(frame, [to - 7, to], [0, 1], easeIn);
+  return (
+    <AbsoluteFill style={{ background: color.ink, color: color.violet }}>
+      <div style={{ position: "absolute", left: MARGIN, top: MARGIN }}>
+        <Caption lines={["In your shell."]} from={start + 4} to={at(SHELL.close)} size={190} />
+      </div>
+      <div style={{ position: "absolute", left: MARGIN, top: MARGIN + 20 }}>
+        <Caption lines={["In a full-screen terminal."]} from={screen} to={tray - 6} size={144} />
+      </div>
+      {frame < screen && (
+        <div style={{ position: "absolute", left: MARGIN, top: 400, transform: `translateY(${close * -591 + leave(screen) * 1200}px) scale(${1 + close * 0.9})`, transformOrigin: "0 0" }}>
+          <Terminal take={shell as unknown as Take} second={shellSecond} fontSize={104} lineHeight={1.42} rows={4} cols={28} cursor />
+        </div>
+      )}
+      {frame >= screen && frame < tray && (
+        <div style={{ position: "absolute", left: 0, right: 0, top: 410, height: 600, overflow: "hidden", transform: `translateY(${enter(screen) + leave(tray) * 800}px)` }}>
+          <div style={{ position: "absolute", left: WIDTH / 2 - 35 * COLUMN, top: -2 * 65 }}>
+            <Terminal take={tui as unknown as Take} second={15.1 + second - SCREEN.start} fontSize={COLUMN / WIDTH_OF_EM} rows={10} />
+          </div>
+        </div>
+      )}
+      {frame >= tray && <Tray />}
+    </AbsoluteFill>
+  );
+};
+
+/** What the app showed at a second of the code: the pointer comes to it, then copies it. */
+const CLICKED = 17 + TRAY.click - TRAY.start;
+const picture = (second: number) => {
+  if (second < 18) return "list-17";
+  if (second < CLICKED) return second < CLICKED - 0.27 ? "list-18" : "hover-18";
+  return second < 19 ? "copied-18" : "copied-19";
+};
+
+const Tray: React.FC = () => {
+  const frame = useCurrentFrame();
+  const [menu, scale] = [2.9, 2.9];
+  const life = 17 + frame / FPS - TRAY.start; // The second of the code.
+  const icon = { x: WIDTH - TRAY_FROM_RIGHT * menu, y: 13 * menu };
+  const left = icon.x - 160 * scale;
+  const top = 26 * menu + 16;
+  const drop = tween(frame, [at(TRAY.open), at(TRAY.open) + 9], [0, 1]);
+  const code = { x: left + 270 * scale, y: top + 143 * scale };
+  const path = (from: number, over: number, to: number) =>
+    interpolate(frame, [at(TRAY.start), at(TRAY.open) - 2, at(TRAY.open) + 10, at(TRAY.click) - 8], [from, over, over, to], {
+      easing: easeInOut,
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  // The camera goes to the first account, then to what the app says at its foot once the code is copied.
+  const close = tween(frame, [at(TRAY.close), at(TRAY.close) + 14], [0, 1], easeInOut);
+  const down = tween(frame, [at(TRAY.copied), at(TRAY.copied) + 11], [0, 1], easeInOut);
+  const zoom = 1 + close * 0.8 + down * 0.6;
+  const look = { x: icon.x, y: top + (141 + down * (438.5 - 141)) * scale };
+  const x = look.x + (WIDTH / 2 - look.x) * close - look.x * zoom;
+  const y = look.y + (HEIGHT / 2 - look.y) * close - look.y * zoom;
+  const pressed = [TRAY.open, TRAY.click].some((click) => frame >= at(click) - 2 && frame < at(click) + 3);
+  return (
+    <>
       <div style={{ position: "absolute", left: MARGIN, top: 150 }}>
-        <Caption lines={["This code lives", "for thirty seconds."]} from={BIRTH + 4} to={end - 6} size={168} />
+        <Caption lines={["In your", "menu bar."]} from={at(TRAY.start)} to={at(TRAY.close)} size={162} />
       </div>
-      <div style={{ position: "absolute", left: MARGIN, bottom: MARGIN - leave * (CODE_HEIGHT + 100) }}>
-        <BlockCode code={CODE} width={FULL} reveal={tween(frame, [BIRTH + 2, BIRTH + 16], [0, 1], (t) => t)} />
-      </div>
-    </OnField>
-  );
-};
-
-/** Seconds 1.5 to 8.2: one command, then the same inside another. */
-const InTheShell: React.FC = () => {
-  const frame = useCurrentFrame();
-  const second = secondOf(frame);
-  const [start, end] = [at(1.5), at(8.2)];
-  if (frame < start || frame >= end + 8) return null;
-  const enter = tween(frame, [start, start + 14], [1, 0], easeOut);
-  const leave = tween(frame, [end, end + 8], [0, 1], easeIn);
-  const form = [at(4.0), at(5.35)];
-  const formY = tween(frame, [form[0], form[0] + 12], [620, 0], easeOut) + tween(frame, [form[1], form[1] + 8], [0, 620], easeIn);
-  const pasted = frame >= at(4.5);
-  const signedIn = tween(frame, [at(4.8), at(4.8) + 8], [0, 1], easeOut);
-  // The camera goes to the line that matters, and back.
-  const close = tween(frame, [at(3.2), at(3.5)], [0, 1], easeInOut) - tween(frame, [at(4.9), at(5.3)], [0, 1], easeInOut);
-  return (
-    <>
-      <OnField>
-        <div style={{ position: "absolute", left: MARGIN, top: 56 }}>
-          <Caption lines={["In your shell."]} from={start + 4} to={at(5.3)} size={156} />
-        </div>
-        <div style={{ position: "absolute", left: MARGIN, top: 56 }}>
-          <Caption lines={["Inside your scripts."]} from={at(5.5)} to={end} size={156} />
-        </div>
-      </OnField>
-      <div style={{ position: "absolute", left: MARGIN, top: 270, transform: `translateY(${enter * 860 - leave * 1300}px)` }}>
-        <TerminalWindow title="zsh" padding="30px 38px" style={{ width: FULL, height: HEIGHT - 270 - MARGIN }}>
-          <div style={{ transform: `translateY(${close * -176}px) scale(${1 + close * 0.7})`, transformOrigin: "0 0" }}>
-            <Terminal take={shell as unknown as Take} second={second} fontSize={62} lineHeight={1.4} rows={7} cols={46} cursor />
-          </div>
-        </TerminalWindow>
-      </div>
-      {frame >= form[0] && frame < form[1] + 10 && (
-        <div
-          style={{
-            position: "absolute",
-            right: MARGIN + 36,
-            bottom: MARGIN + 36,
-            background: color.paper,
-            color: color.ink,
-            padding: "40px 44px 44px",
-            transform: `translateY(${formY}px)`,
-          }}
-        >
-          <div style={{ font: `900 56px/1 ${font.sans}`, letterSpacing: "-0.035em", height: 64, marginBottom: 26, overflow: "hidden" }}>
-            <div style={{ transform: `translateY(${-signedIn * 64}px)` }}>
-              <div style={{ height: 64 }}>Enter your code</div>
-              <div style={{ height: 64, color: "#166534" }}>Signed in.</div>
-            </div>
-          </div>
-          <CodeBoxes
-            size={118}
-            digits={pasted ? CODE : ""}
-            caret={frame % 15 < 9}
-            line={signedIn > 0.5 ? "#166534" : color.ink}
-            ink={signedIn > 0.5 ? "#166534" : color.ink}
+      <div style={{ position: "absolute", inset: 0, transform: `translate(${x}px, ${y}px) scale(${zoom})`, transformOrigin: "0 0" }}>
+        <MenuBar scale={menu} pressed={frame >= at(TRAY.open)} time="10:54 PM" style={{ position: "absolute", left: 0, right: 0, top: tween(frame, [at(TRAY.start), at(TRAY.start) + 9], [-90, 0]) }} />
+        {drop > 0 && (
+          <App
+            picture={picture(life)}
+            left={30 - life}
+            scale={scale}
+            style={{ position: "absolute", left, top, clipPath: `inset(-4px -4px ${(1 - drop) * 100}% -4px round 32px)`, transform: `translateY(${(1 - drop) * -30}px)` }}
           />
-        </div>
-      )}
-    </>
-  );
-};
-
-/** Seconds 8.2 to 18: the interface, from the lock to the code in blocks. */
-const InFullScreen: React.FC = () => {
-  const frame = useCurrentFrame();
-  const second = secondOf(frame);
-  const [start, end] = [at(8.2), at(18)];
-  if (frame < start || frame >= end + 8) return null;
-  const enter = tween(frame, [start, start + 14], [1, 0], easeOut);
-  const leave = tween(frame, [end, end + 8], [0, 1], easeIn);
-  const close = tween(frame, [at(15), at(15.5)], [0, 1], easeInOut);
-  const slow = tween(frame, [at(15.5), at(18)], [0, 0.05], (t) => t);
-  return (
-    <>
-      <OnField>
-        <div style={{ position: "absolute", left: MARGIN, top: 56 }}>
-          <Caption lines={["In a full-screen terminal."]} from={start + 4} to={at(14.9)} size={148} />
-        </div>
-      </OnField>
-      <div
-        style={{
-          position: "absolute",
-          left: MARGIN,
-          top: 256,
-          transform: `translateY(${enter * 860 - leave * 1500}px) translateY(${close * -118}px) scale(${1 + close * 0.34 + slow})`,
-          transformOrigin: `${FULL / 2}px 330px`,
-        }}
-      >
-        <TerminalWindow title="tofa" padding="18px 32px 28px" style={{ width: FULL }}>
-          <Terminal take={tui as unknown as Take} second={second} fontSize={40} />
-        </TerminalWindow>
+        )}
+        <Pointer x={path(1000, icon.x, code.x)} y={path(1180, icon.y, code.y)} size={76} pressed={pressed} />
       </div>
     </>
-  );
-};
-
-function appPicture(second: number): string {
-  if (second < 20) return `list-${Math.max(18, Math.floor(second))}`;
-  if (second < 20.2) return "search-g-20";
-  if (second < 20.4) return "search-gi-20";
-  if (second < 21) return "search-git-20";
-  if (second < 21.6) return "search-git-21";
-  if (second < 22) return "hover-22";
-  if (second < 22.4) return "copied-22";
-  if (second < 23) return "copied-22.4";
-  if (second < 24) return "copied-23";
-  return "hover-24";
-}
-
-/** Seconds 18 to 24.5: a click in the menu bar. */
-const InTheMenuBar: React.FC = () => {
-  const frame = useCurrentFrame();
-  const second = secondOf(frame);
-  const [start, end] = [at(18), at(24.5)];
-  if (frame < start || frame >= end + 6) return null;
-  const opened = at(18.9);
-  const drop = tween(frame, [opened, opened + 9], [0, 1], easeOut);
-  const bar = tween(frame, [start, start + 10], [-90, 0], easeOut);
-  const leave = tween(frame, [end, end + 6], [0, 1], easeIn);
-  const scale = 1.94;
-  const menu = 2.6;
-  const icon = { x: WIDTH - TRAY_FROM_RIGHT * menu, y: 40 };
-  const [right, top] = [WIDTH - icon.x - 160 * scale, 26 * menu + 14];
-  const code = { x: WIDTH - right - 100, y: top + 146 * scale };
-  const x = interpolate(frame, [start, at(18.8), at(20.9), at(21.6)], [1180, icon.x, icon.x + 40, code.x], {
-    easing: easeInOut,
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const y = interpolate(frame, [start, at(18.8), at(20.9), at(21.6)], [1180, icon.y, 560, code.y], {
-    easing: easeInOut,
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const pressed = (frame >= at(18.85) && frame < at(19)) || (frame >= at(21.95) && frame < at(22.1));
-  return (
-    <AbsoluteFill style={{ transform: `translateY(${leave * -HEIGHT}px)` }}>
-      <OnField>
-        <div style={{ position: "absolute", left: MARGIN, top: 392 }}>
-          <Caption lines={["In your", "menu bar."]} from={start + 6} size={206} />
-        </div>
-      </OnField>
-      <MenuBar
-        scale={menu}
-        pressed={frame >= opened}
-        time="10:54 PM"
-        style={{ position: "absolute", left: 0, right: 0, top: bar }}
-      />
-      {frame >= opened && (
-        <App
-          picture={appPicture(second)}
-          frame={frame}
-          scale={scale}
-          bar={BAR}
-          style={{
-            position: "absolute",
-            right,
-            top,
-            clipPath: `inset(-4px -4px ${(1 - drop) * 100}% -4px round 24px)`,
-            transform: `translateY(${(1 - drop) * -30}px)`,
-          }}
-        />
-      )}
-      <Pointer x={x} y={y} pressed={pressed} />
-    </AbsoluteFill>
-  );
-};
-
-/** Seconds 24.5 to 26.5: what the end is about to show. */
-const SameCode: React.FC = () => {
-  const frame = useCurrentFrame();
-  const [start, end] = [at(24.5) + 4, at(26.4)];
-  if (frame < start || frame >= end + 6) return null;
-  return (
-    <OnField>
-      <div style={{ position: "absolute", left: MARGIN, top: 300 }}>
-        <Caption lines={["Same code.", "Same second."]} from={start} to={end} size={262} />
-      </div>
-    </OnField>
-  );
-};
-
-/** Seconds 26.5 to 32: the three at once, and the moment they all change. */
-const Together: React.FC = () => {
-  const frame = useCurrentFrame();
-  const second = secondOf(frame);
-  const [start, end] = [at(26.5), at(32)];
-  if (frame < start || frame >= end + 8) return null;
-  const enter = (delay: number) => tween(frame, [start + delay, start + delay + 12], [1, 0], easeOut);
-  const leave = tween(frame, [end, end + 8], [0, 1], easeIn);
-  const bump = 1 + 0.018 * (tween(frame, [FLIP, FLIP + 2], [0, 1], (t) => t) - tween(frame, [FLIP + 2, FLIP + 14], [0, 1], easeOut));
-  // Both terminals drew the new code a tenth of a second after it was born.
-  const drawn = second >= 29.97 ? second + 0.15 : second;
-  const left = 1090;
-  return (
-    <AbsoluteFill style={{ transform: `translateY(${leave * -HEIGHT}px) scale(${bump})` }}>
-      <div style={{ position: "absolute", left: MARGIN, top: 56, transform: `translateX(${enter(0) * -1300}px)` }}>
-        <TerminalWindow title="zsh" bar={42} padding="16px 24px" style={{ width: left }}>
-          <Terminal take={watch as unknown as Take} second={drawn} fontSize={31} rows={4} />
-        </TerminalWindow>
-      </div>
-      <div style={{ position: "absolute", left: MARGIN, top: 318, transform: `translateY(${enter(3) * 900}px)` }}>
-        <TerminalWindow title="tofa" bar={42} padding="4px 12px 10px" style={{ width: left, height: HEIGHT - 318 - 56 }}>
-          <Terminal take={tui as unknown as Take} second={drawn} fontSize={24.6} />
-        </TerminalWindow>
-      </div>
-      <div style={{ position: "absolute", right: MARGIN, top: 56, width: WIDTH - 3 * MARGIN - left + 24, transform: `translateX(${enter(6) * 900}px)` }}>
-        <MenuBar scale={2.1} pressed time="10:54 PM" closed={second >= 30.5 && second < 31 ? 1 : 0} style={{ borderRadius: 10 }} />
-        <App picture={`list-${Math.min(34, Math.floor(second))}`} frame={frame} scale={1.86} bar={BAR} style={{ marginTop: 14, marginLeft: "auto", marginRight: "auto" }} />
-      </div>
-    </AbsoluteFill>
   );
 };
 
 /** The end: the promise, and where to get it. */
 const End: React.FC = () => {
   const frame = useCurrentFrame();
-  const start = at(32) + 4;
+  const start = at(END.start);
   if (frame < start) return null;
-  const rise = tween(frame, [start, start + 16], [1, 0], easeOut);
-  const wink = tween(frame, [at(33.5), at(33.5) + 4], [0, 1], easeInOut) - tween(frame, [at(34.4), at(34.4) + 5], [0, 1], easeInOut);
-  const details = tween(frame, [start + 14, start + 26], [1, 0], easeOut);
+  const rise = tween(frame, [start, start + 16], [900, 0]);
+  const wink = tween(frame, [at(END.wink), at(END.wink) + 4], [0, 1], easeInOut) - tween(frame, [at(END.wink) + 27, at(END.wink) + 32], [0, 1], easeInOut);
+  const details = tween(frame, [start + 14, start + 26], [1, 0]);
   return (
-    <OnField>
+    <AbsoluteFill style={{ background: color.violet, color: color.ink }}>
       <div style={{ position: "absolute", left: MARGIN, top: 96 }}>
         <Caption lines={["Leave your", "phone in your", "pocket."]} from={start} size={172} />
       </div>
-      <div
-        style={{
-          position: "absolute",
-          left: MARGIN,
-          bottom: 72,
-          fontFamily: font.sans,
-          transform: `translateY(${details * 60}px)`,
-          opacity: 1 - details,
-        }}
-      >
-        <div style={{ fontSize: 84, fontWeight: 900, letterSpacing: "-0.04em", lineHeight: 1.1 }}>tofa.stratif.io</div>
-        <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: "-0.015em", marginTop: 6 }}>
-          Free and open source, for macOS and Linux.
-        </div>
+      <div style={{ position: "absolute", left: MARGIN, bottom: 72, transform: `translateY(${details * 60}px)`, opacity: 1 - details }}>
+        <div style={heavy(84)}>tofa.stratif.io</div>
+        <div style={{ ...heavy(42), fontWeight: 700, letterSpacing: "-0.015em", marginTop: 14 }}>Free and open source, for macOS and Linux.</div>
       </div>
-      <Face rise={rise} wink={wink} />
-    </OnField>
+      <div style={{ position: "absolute", right: 84, bottom: 84 - rise }}>
+        <SirWink size={590} face={color.violet} closed={wink} />
+      </div>
+    </AbsoluteFill>
   );
 };
 
-/** Sir Wink takes the colour of the text; his face, that of what is behind. */
-const Face: React.FC<{ rise: number; wink: number }> = ({ rise, wink }) => (
-  <div style={{ position: "absolute", right: 84, bottom: 84 - rise * 900 }}>
-    <SirWink size={590} face="var(--behind)" closed={wink} />
-  </div>
-);
-
 export const Film: React.FC = () => (
   <AbsoluteFill style={{ background: color.ink }}>
-    <Field />
-    <Birth />
-    <InTheShell />
-    <InFullScreen />
-    <InTheMenuBar />
-    <SameCode />
-    <Together />
     <End />
-    <Hook />
+    <SetUp />
+    <Scan />
+    <Vault />
+    <Codes />
+    <SignIn />
     <Audio src={staticFile("film/soundtrack.wav")} />
   </AbsoluteFill>
 );
-
-export { NEXT_CODE };
